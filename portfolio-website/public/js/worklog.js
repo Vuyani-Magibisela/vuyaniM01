@@ -6,7 +6,10 @@
     const base = root.dataset.base;
     const stored = key => { try { return localStorage.getItem(key); } catch { return null; } };
     const store = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
-    const state = { records: [], conflicts: [], devices: [], areas: [], revision: 0, view: 'weeks', sort: stored('wl-sort')==='manual'?'manual':'priority', dirty: new Map(), timers: new Map(), busy: new Set() };
+    const state = { records: [], conflicts: [], devices: [], areas: [], revision: 0, view: 'weeks', sort: stored('wl-sort')==='manual'?'manual':'priority', dirty: new Map(), timers: new Map(), busy: new Set(), openDetails: new Set() };
+    /** Grows a textarea to fit its content; a hidden one (collapsed week) is sized when shown. */
+    const autosize = t => { if(!t.offsetParent)return; t.style.height='auto'; t.style.height=t.scrollHeight+'px'; };
+    const autosizeIn = scope => scope.querySelectorAll('.wl-description').forEach(autosize);
     const rank = task => (task.data.status==='done'?3:0)+({high:0,medium:1,low:2}[task.data.priority]??1);
     const minutesLogged = (task, from, to) => (task.data.time_log||[]).filter(e=>(!from||e.on>=from)&&(!to||e.on<=to)).reduce((n,e)=>n+e.minutes,0);
     const duration = minutes => { const h=Math.floor(minutes/60), m=minutes%60; return h?h+'h'+(m?' '+m+'m':''):m+'m'; };
@@ -135,8 +138,12 @@
         }
         card.append(top);
         const description=input('Task / next action','textarea',d.description,v=>set('description',v));
-        description.field.className='wl-description';description.field.maxLength=20000;card.append(description.wrap);
+        description.field.className='wl-description';description.field.maxLength=20000;description.field.rows=1;
+        description.field.addEventListener('input',()=>autosize(description.field));card.append(description.wrap);
         const details=el('details'), summary=el('summary','Plan, schedule, time & details');details.append(summary);
+        // Remember which panels are open so re-renders (background refresh, timers, time log) keep them open.
+        details.open=state.openDetails.has(record.id);
+        details.addEventListener('toggle',()=>details.open?state.openDetails.add(record.id):state.openDetails.delete(record.id));
         const fields=el('div',undefined,'wl-fields');
         fields.append(select('Week',[['','Inbox'],...weeks().map(w=>[w.id,w.data.title])],d.week_id,v=>set('week_id',v||null)).wrap);
         fields.append(areaSelect(record,set).wrap);
@@ -249,8 +256,10 @@
                 const actions=el('div',undefined,'wl-week-actions');
                 actions.append(button('Export Markdown',()=>{window.location.assign(base+'/todo/export/'+w.id);}),
                     button('Review week',()=>{state.reviewWeek=w.id;state.view='review';render();}));
+                group.addEventListener('toggle',()=>{if(group.open)autosizeIn(group);});
                 group.append(summary,actions,list(entries));box.append(group);
             }
+            requestAnimationFrame(()=>autosizeIn(box));
         } else {
             const entries=tasks().filter(t=>{
                 if(state.view==='trash')return t.deleted;
@@ -258,6 +267,7 @@
                 return t.data.status!=='done'&&['planned_on','due_on','follow_up_on'].some(k=>t.data[k]&&t.data[k]<=today()&&(k!=='follow_up_on'||t.data.status==='waiting'));
             });
             box.append(list(entries));
+            requestAnimationFrame(()=>autosizeIn(box));
         }
     }
     function renderReview(box) {
@@ -377,6 +387,9 @@
     });
     window.addEventListener('beforeunload',e=>{if(state.dirty.size||state.busy.size){e.preventDefault();e.returnValue='';}});
     window.addEventListener('online',()=>{for(const id of state.dirty.keys())save(id);});
-    setInterval(()=>{if(!document.hidden&&!state.dirty.size&&!state.busy.size&&!$('#wl-dialog').open&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))load(true).catch(()=>status('Connection interrupted · retrying'));},15000);
+    let resizeFrame;window.addEventListener('resize',()=>{cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>autosizeIn(root));});
+    // Background refresh: skip while the user is typing or working inside an open details panel.
+    const editing=()=>['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)||!!document.activeElement.closest?.('.wl-card details[open]');
+    setInterval(()=>{if(!document.hidden&&!state.dirty.size&&!state.busy.size&&!$('#wl-dialog').open&&!editing())load(true).catch(()=>status('Connection interrupted · retrying'));},15000);
     load(true).catch(e=>{error(e.message);status('Could not open notebook');});
 })();
