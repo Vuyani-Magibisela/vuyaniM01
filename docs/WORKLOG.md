@@ -32,7 +32,7 @@ Browser routes are /todo/state, /todo/tasks, /todo/weeks, /todo/areas, /todo/imp
 ## Install or deploy the website
 
 1. Back up the database and vault before migrating.
-2. Deploy the branch's application files and additive migration.
+2. Deploy the application files and the additive migration as described in [DEPLOY.md](DEPLOY.md).
 3. Set WORKLOG_OWNER_ID to the intended existing admin user ID in the environment. An empty value disables access. The CLI command below lists local admin IDs.
 4. Run **only migration 010** against an existing database. The legacy all-migrations command also replays seeds.
 5. Sign in, verify owner access and import the original note using **Import note**. Review its dates and task count before committing. A changed workspace requires a new preview.
@@ -44,7 +44,7 @@ docker compose exec -T app php tools/worklog-admin.php info
 docker compose exec -T app php database/run_migrations.php --file=010_create_worklog_tables.sql
 ~~~
 
-For Docker, recreate the app service after changing .env so it receives the new environment. On hosting, use PHP CLI from portfolio-website/ and configure HTTPS. Nothing in this branch automatically deploys production.
+For Docker, recreate the app service after changing .env so it receives the new environment. On hosting, follow [DEPLOY.md](DEPLOY.md).
 
 The import commits atomically, preserves other tasks and refuses divergent existing task data. Ongoing note edits should use the bridge.
 

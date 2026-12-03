@@ -2,6 +2,7 @@ vuyaniM01/
 ├── docs/
 │   ├── userInstructions/
 │   │   └── project_page_Implementation.md # Projects Page Implementation Instructions
+│   ├── DEPLOY.md # The only production deployment guide
 │   ├── AUTHENTICATION_SYSTEM.md # Complete authentication documentation (CREATED Nov 9, 2025)
 │   ├── BLOG_ADMIN_IMPLEMENTATION_SUMMARY.md # Blog admin summary (CREATED Nov 17, 2025)
 │   ├── PROGRESS_TRACKER.md # Chronological development log (UPDATED Nov 17, 2025)
@@ -11,7 +12,6 @@ vuyaniM01/
 │   ├── migrationSetUp.md # Database migration system
 │   ├── projectRoadmap.md # Updated with all features completed (UPDATED Nov 17, 2025)
 │   ├── session-summary-2025-01-28.md # Session summary
-│   ├── Shared_Hosting_QuickSetup_Guide.md # Deployment guide
 │   ├── styleAesthetic.md
 │   └── techStack.md # Updated with Quill.js (UPDATED Nov 17, 2025)
 ├── AUTHENTICATION_IMPLEMENTATION.md # Auth implementation notes (DELETED - moved to docs/)

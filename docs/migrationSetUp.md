@@ -2966,73 +2966,9 @@ The system automatically detects shared hosting environments:
 - Restricted file permissions
 - Web-based interface required
 
-## 🚀 **Production Deployment Checklist**
+## Deploying
 
-### **Before Deployment:**
-- [ ] Test all migrations locally
-- [ ] Backup production database
-- [ ] Update database configuration
-- [ ] Change all default passwords
-- [ ] Test database connection
-
-### **During Deployment:**
-- [ ] Upload system files via FTP
-- [ ] Run web-based setup
-- [ ] Verify migration status
-- [ ] Test website functionality
-- [ ] Check error logs
-
-### **After Deployment:**
-- [ ] Change admin password
-- [ ] Restrict admin directory access
-- [ ] Remove setup files (optional)
-- [ ] Monitor system logs
-- [ ] Document any custom changes
-
-## 🔗 **File Locations for Shared Hosting**
-
-```
-your-domain.com/
-├── public/
-│   ├── admin/
-│   │   ├── setup.php      # Initial setup interface
-│   │   ├── migrate.php    # Migration management
-│   │   └── upload.php     # File upload interface
-│   └── index.php
-├── app/
-│   ├── core/
-│   │   └── MigrationManager.php
-│   └── config/
-│       └── database.php   # Update with hosting DB details
-└── database/
-    ├── migrations/        # Upload migration files here
-    ├── seeds/            # Upload seeder files here
-    └── migration.log     # Automatic logging
-```
-
-## 🆘 **Support & Backup**
-
-### **Database Backup (Shared Hosting)**
-Most shared hosting providers offer:
-- Control panel database backup tools
-- phpMyAdmin export functionality
-- Automatic backup services
-
-### **File Backup**
-- Download entire `/database/` folder before major changes
-- Keep local copies of all custom migrations
-- Use version control for migration files
-
-## 🔄 **Migration Workflow for Teams**
-
-1. **Developer** creates migration locally
-2. **Upload** via file manager or FTP
-3. **Team Lead** reviews via web interface
-4. **Deploy** using web migration manager
-5. **Verify** database changes
-6. **Document** in project changelog
-
-This shared hosting approach ensures you can manage your database professionally even without CLI access!
+Production deployment is documented in one place only: [DEPLOY.md](DEPLOY.md).
 
 ## Default Admin Account
 

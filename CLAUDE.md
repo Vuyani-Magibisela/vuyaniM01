@@ -104,7 +104,8 @@ only supported environment, and it matches production (PHP 8.3, MariaDB 10.6).
 - No credentials, dumps, logs, or uploads committed to Git
 - No diagnostic or debug scripts inside `public/` — they belong in `tools/`,
   which is outside the document root
-- No manual edits on the production server; deploy from Git
+- No manual edits on the production server; deploy from `main` with WinSCP,
+  following `docs/DEPLOY.md` (the only deployment guide)
 
 ### Responsive Design
 - Mobile-first approach implemented

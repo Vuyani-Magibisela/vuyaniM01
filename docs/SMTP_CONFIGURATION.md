@@ -225,8 +225,7 @@ To use this SMTP configuration in other projects:
 
 ## Related Documentation
 
-- [DEPLOYMENT_INSTRUCTIONS.md](DEPLOYMENT_INSTRUCTIONS.md) - Production deployment guide
-- [DATABASE_MIGRATION_GUIDE.md](DATABASE_MIGRATION_GUIDE.md) - Database setup
+- [DEPLOY.md](DEPLOY.md) - Production deployment guide
 - [AUTHENTICATION_SYSTEM.md](AUTHENTICATION_SYSTEM.md) - Authentication documentation
 
 ## Last Updated
