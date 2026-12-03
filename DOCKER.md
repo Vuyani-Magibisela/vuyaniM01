@@ -120,16 +120,7 @@ Turn it off entirely with `XDEBUG_MODE=off` in `.env` and `.\dev.ps1 restart`.
 
 ## Deploying
 
-`vendor/` is no longer tracked in Git — `composer.lock` pins PHPMailer 7.0.2,
-so the tree is reproducible. On the server:
-
-```bash
-composer install --no-dev --optimize-autoloader
-```
-
-The server needs its own `.env`, never committed, with `APP_ENV=production`,
-`APP_DEBUG=false`, `APP_BASE_URL=/public`, and the real database and SMTP
-credentials.
+See [docs/DEPLOY.md](docs/DEPLOY.md), the only deployment guide.
 
 ## Security note
 
