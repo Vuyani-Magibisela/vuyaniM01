@@ -243,7 +243,9 @@
         capture.replaceChildren(new Option('Inbox',''),...weeks().map(w=>new Option(w.data.title,w.id)));
         capture.value=weeks().some(w=>w.id===previous)?previous:'';
         state.openWeeks??=new Map();root.querySelectorAll('.wl-group').forEach(g=>state.openWeeks.set(g.dataset.week,g.open));
-        const box=$('#wl-content');box.replaceChildren();$('#wl-capture').hidden=['sync','review','trash','time'].includes(state.view);
+        const box=$('#wl-content');box.replaceChildren();$('#wl-capture').hidden=['sync','review','trash','time','recap'].includes(state.view);
+        $('#wl-tools').hidden = state.view === 'recap';
+        if (state.view === 'recap') { renderRecaps(box); return; }
         if(state.view==='sync'){renderSync(box);return;}
         if(state.view==='time'){renderTime(box);return;}
         if(state.view==='review'){renderReview(box);return;}
@@ -270,6 +272,99 @@
             requestAnimationFrame(()=>autosizeIn(box));
         }
     }
+    function renderRecaps(box) {
+        const panel = el('section', undefined, 'wl-panel wl-recap');
+        panel.append(el('h3', 'Morning Recap'));
+        const message = el('p', 'Loading recap archive…');
+        message.setAttribute('role', 'status');
+        const article = el('article');
+        const settings = el('details');
+        settings.append(el('summary', 'Publishing setup'));
+        settings.append(el('p', 'Generate a key when connecting the 9:00 AM automation. Generating a new key replaces the previous one.'));
+        const key = el('input');
+        key.readOnly = true;
+        key.hidden = true;
+        key.autocomplete = 'off';
+        key.setAttribute('aria-label', 'Recap upload key');
+        settings.append(button('Generate upload key', async () => {
+            if (!window.confirm('Generate a new upload key? Any previous key will stop working.')) return;
+            const result = await api('recapkey', {});
+            key.value = result.key;
+            key.hidden = false;
+            key.select();
+        }), key);
+        panel.append(message, article, settings);
+        box.append(panel);
+
+        function show(edition) {
+            article.replaceChildren();
+            const heading = el('h4', recapDate(edition.date));
+            const stats = el('dl', undefined, 'wl-recap-stats');
+            for (const metric of edition.metrics) {
+                const stat = el('div');
+                stat.append(el('dt', metric.label), el('dd', metric.value));
+                stats.append(stat);
+            }
+            article.append(heading, stats);
+            if (edition.provenance) article.append(el('p', edition.provenance, 'wl-recap-meta'));
+            for (const section of edition.sections) {
+                const block = el('section', undefined, 'wl-recap-section');
+                block.append(el('h5', section.title));
+                if (section.meta) block.append(el('p', section.meta, 'wl-recap-meta'));
+                for (const paragraph of section.paragraphs) block.append(el('p', paragraph));
+                if (section.rows.length) {
+                    const rows = el('ul');
+                    for (const row of section.rows) {
+                        const item = el('li');
+                        if (row.label) item.append(el('span', row.label, 'wl-recap-meta'));
+                        if (row.title) item.append(el('h6', row.title));
+                        if (row.description) item.append(el('p', row.description));
+                        for (const link of row.links) {
+                            const anchor = el('a', link.label === 'Open resource' ? row.title : link.label);
+                            anchor.href = link.url;
+                            anchor.target = '_blank';
+                            anchor.rel = 'noopener noreferrer';
+                            item.append(anchor);
+                        }
+                        rows.append(item);
+                    }
+                    block.append(rows);
+                }
+                article.append(block);
+            }
+            message.textContent = '';
+        }
+
+        api('recaps').then(({dates, edition}) => {
+            if (!edition) {
+                message.textContent = 'No recaps have been published yet.';
+                return;
+            }
+            const archive = select('Recap date', dates.map(date => [date, recapDate(date)]), edition.date, async date => {
+                archive.field.disabled = true;
+                message.textContent = 'Loading recap…';
+                try {
+                    show((await api('recaps/' + date)).edition);
+                    archive.field.dataset.loaded = date;
+                } catch (err) {
+                    message.textContent = err.message;
+                    archive.field.value = archive.field.dataset.loaded;
+                } finally {
+                    archive.field.disabled = false;
+                }
+            });
+            archive.field.dataset.loaded = edition.date;
+            panel.insertBefore(archive.wrap, message);
+            show(edition);
+        }).catch(err => { message.textContent = err.message; });
+    }
+
+    function recapDate(date) {
+        return new Intl.DateTimeFormat('en-ZA', {
+            year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC',
+        }).format(new Date(date + 'T12:00:00Z'));
+    }
+
     function renderReview(box) {
         const panel=el('section',undefined,'wl-panel');panel.append(el('h3','Close the loop. Choose what moves forward.'));
         const w=find(state.reviewWeek)||currentWeek();if(!w)return;

@@ -18,6 +18,7 @@ ob_start();
         <button data-view="review">04 / Review</button>
         <button data-view="sync">05 / Obsidian</button>
         <button data-view="time">06 / Time</button>
+        <button data-view="recap">Morning Recap</button>
         <button data-view="trash">Archive bin</button>
     </nav>
     <form id="wl-capture" class="wl-capture">
