@@ -3,10 +3,12 @@ namespace App\Controllers;
 
 use App\Core\Session;
 use App\Core\WorklogMarkdown;
+use App\Core\WorklogRecaps;
 use App\Models\Worklog;
 
 require_once dirname(__DIR__) . '/models/Worklog.php';
 require_once dirname(__DIR__) . '/core/WorklogMarkdown.php';
+require_once dirname(__DIR__) . '/core/WorklogRecaps.php';
 require_once dirname(__DIR__) . '/core/WorklogRateLimit.php';
 require_once dirname(__DIR__) . '/config/config.php';
 
@@ -63,6 +65,30 @@ class TodoController extends BaseController {
     public function state(): void {
         if ($_SERVER['REQUEST_METHOD']!=='GET') $this->json(['error'=>'Method not allowed.'],405);
         $this->run(fn()=>array_merge($this->worklog->snapshot(),['conflicts'=>$this->worklog->conflicts(),'devices'=>$this->worklog->devices(),'areas'=>$this->worklog->areas()]));
+    }
+
+    public function recaps(?string $date = null): void {
+        if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+            $this->json(['error' => 'Method not allowed.'], 405);
+        }
+        $this->run(function () use ($date) {
+            $storage = new WorklogRecaps(Worklog::ownerId());
+            if ($date !== null) {
+                return ['edition' => $storage->edition($date)];
+            }
+            $dates = $storage->dates();
+            return ['dates' => $dates, 'edition' => $dates ? $storage->edition($dates[0]) : null];
+        });
+    }
+
+    public function recapkey(): void {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            $this->json(['error' => 'Method not allowed.'], 405);
+        }
+        $this->run(function () {
+            $this->body();
+            return ['key' => (new WorklogRecaps(Worklog::ownerId()))->rotateKey()];
+        });
     }
 
     /** POST adds, PATCH renames or merges ({from,to}), DELETE removes an unused area. */
