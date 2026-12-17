@@ -35,15 +35,15 @@
         <div class="project-gallery">
             <?php if (!empty($project['featured_image'])): ?>
                 <div class="project-main-image">
-                    <img id="main-image" src="<?php echo htmlspecialchars($project['featured_image']); ?>" alt="<?php echo htmlspecialchars($project['title']); ?>">
+                    <img id="main-image" src="<?= htmlspecialchars(\App\Core\publicImageUrl($project['featured_image']), ENT_QUOTES, 'UTF-8') ?>" alt="<?php echo htmlspecialchars($project['title']); ?>">
                 </div>
             <?php endif; ?>
 
             <?php if (!empty($project['images']) && count($project['images']) > 0): ?>
                 <div class="project-thumbnails">
                     <?php foreach($project['images'] as $image): ?>
-                        <div class="thumbnail" data-image="<?php echo htmlspecialchars($image['image_path']); ?>">
-                            <img src="<?php echo htmlspecialchars($image['image_path']); ?>"
+                        <div class="thumbnail" data-image="<?= htmlspecialchars(\App\Core\publicImageUrl($image['image_path']), ENT_QUOTES, 'UTF-8') ?>">
+                            <img src="<?= htmlspecialchars(\App\Core\publicImageUrl($image['image_path']), ENT_QUOTES, 'UTF-8') ?>"
                                  alt="<?php echo htmlspecialchars($image['caption'] ?? $project['title']); ?>"
                                  onclick="document.getElementById('main-image').src = this.src;">
                         </div>
@@ -114,7 +114,7 @@
                         <a href="<?php echo $baseUrl; ?>/projects/detail/<?php echo htmlspecialchars($related['slug']); ?>" class="related-project">
                             <div class="related-image">
                                 <?php if (!empty($related['featured_image'])): ?>
-                                    <img src="<?php echo htmlspecialchars($related['featured_image']); ?>"
+                                    <img src="<?= htmlspecialchars(\App\Core\publicImageUrl($related['featured_image']), ENT_QUOTES, 'UTF-8') ?>"
                                          alt="<?php echo htmlspecialchars($related['title']); ?>"
                                          onerror="this.src='<?php echo $baseUrl; ?>/images/skillsImg02.jpeg';">
                                 <?php else: ?>

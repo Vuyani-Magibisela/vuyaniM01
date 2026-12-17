@@ -1,0 +1,64 @@
+:root {
+  --bg:#090a0f;
+  --text:#f4f4f6;
+  --muted:#b1b6c3;
+  --edge:#ffffff22;
+  --orange:#ff762f;
+  --blue:#59e6ee;
+  --accent-text:var(--orange);
+  --grid:#90d6f10c;
+  --glass:#090a0fc7;
+  --panel:#0c1017;
+  --rim:#ffffff38;
+  --hover:#ffffff0c;
+  --hover-edge:#ffffff85;
+  --grid-halo:#103642;
+  --grid-fade:#0b1620;
+  --mono:'IBM Plex Mono',monospace;
+  --bar:clamp(76px,6.4vw,100px);
+  color-scheme:dark;
+  background:var(--bg);
+  font:16px Space,Arial,sans-serif;
+  color:var(--text);
+  scroll-padding-top:var(--bar);
+}
+:root[data-theme="light"] {
+  color-scheme:light;
+  --bg:#f7f9fc;
+  --text:#101924;
+  --muted:#455567;
+  --edge:#12284029;
+  --blue:#006574;
+  --accent-text:#b33d05;
+  --grid:#0e627014;
+  --glass:#f7f9fcd9;
+  --panel:#edf4f8;
+  --rim:#21394c50;
+  --hover:#0d34440a;
+  --hover-edge:#16394e99;
+  --grid-halo:#b5e7ee;
+  --grid-fade:#e3f2f7;
+}
+/* Keep the model's material colours intact against a cool studio backdrop. */
+[data-theme="light"] header {border-color:var(--edge)}
+[data-theme="light"] nav a:not(:hover):not(.current) {color:var(--text)}
+[data-theme="light"] .hero {background:radial-gradient(ellipse 44% 68% at 73% 49%,var(--grid-halo),var(--grid-fade) 52%,transparent 90%),var(--bg)}
+[data-theme="light"] .intro p {color:#394859}
+[data-theme="light"] .orbit svg {stroke:#17758a56}
+[data-theme="light"] .orbit .arc,[data-theme="light"] .orbit .cross {stroke:#04798c}
+[data-theme="light"] .tag {color:#245c6e}
+[data-theme="light"] .mouse {border-color:var(--muted)}
+[data-theme="light"] .circle:not(.close):not(:hover) {background:#ffffff90;border-color:var(--rim)}
+[data-theme="light"] .circle[aria-pressed="true"] {box-shadow:inset 0 0 0 1px var(--blue)}
+[data-theme="light"] .card,[data-theme="light"] dialog {background:white;box-shadow:0 8px 32px #193e5310}
+[data-theme="light"] .card:hover {border-color:#15859a;box-shadow:0 10px 48px #01657626}
+[data-theme="light"] .close {color:white}
+[data-theme="light"] dialog::backdrop {background:#162e426e}
+[data-theme="light"] #stem {background:radial-gradient(ellipse 45% 60% at 25% 50%,var(--grid-halo),transparent),var(--panel)}
+[data-theme="light"] .skills .muted {opacity:.62}
+[data-theme="light"] footer {background:radial-gradient(ellipse at 83% 160%,#a6e1e6,transparent 62%),var(--panel)}
+
+@media(max-width:760px) {
+ :root{--bar:66px}
+ [data-theme] .hero {background:radial-gradient(ellipse 75% 36% at 50% 72%,var(--grid-halo),var(--grid-fade) 55%,transparent 95%)}
+}
