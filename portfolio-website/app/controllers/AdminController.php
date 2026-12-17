@@ -23,6 +23,36 @@ class AdminController extends BaseController {
     }
 
     /**
+     * Apps connected through the MCP server (owner only)
+     */
+    public function connectedApps() {
+        $oauth = $this->ownerOAuth();
+        $this->view('admin/connected_apps', ['title' => 'Connected Apps', 'csrf_token' => Session::generateCsrfToken(), 'enabled' => \App\Models\OAuth::enabled(),
+            'connections' => $oauth->connections((int) Session::getUserId()), 'success' => Session::getFlash('success'), 'error' => Session::getFlash('error')]);
+    }
+
+    public function revokeConnectedApp($id = 0) {
+        $oauth = $this->ownerOAuth();
+        if ($_SERVER['REQUEST_METHOD'] === 'POST' && Session::verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+            $oauth->revokeConnection((int) $id, (int) Session::getUserId());
+            Session::setFlash('success', 'App disconnected.');
+        } else {
+            Session::setFlash('error', 'Could not disconnect the app. Please try again.');
+        }
+        header('Location: ' . BASE_URL . '/admin/connectedApps');
+        exit;
+    }
+
+    private function ownerOAuth(): \App\Models\OAuth {
+        require_once dirname(__DIR__) . '/models/OAuth.php';
+        if (!\App\Models\Worklog::allowed()) {
+            http_response_code(403);
+            exit('Only the workLOG owner can manage connected apps.');
+        }
+        return new \App\Models\OAuth();
+    }
+
+    /**
      * Override view method to automatically include baseUrl and stats
      */
     protected function view(string $view, array $data = []) {
