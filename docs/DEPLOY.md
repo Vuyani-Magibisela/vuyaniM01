@@ -40,10 +40,9 @@ open %1% -rawsettings FSProtocol=5 PortNumber=21 Ftps=0 LocalDirectory=%2%
 ## Release order
 
 1. **Database first** if the release has a migration in
-   `portfolio-website/database/migrations/`: export a backup in cPanel
-   phpMyAdmin, then run that migration's SQL there. Run only the new file. The
-   all-migrations runner also replays seeds. New code against an un-migrated
-   database breaks pages; old code ignores new tables.
+   `portfolio-website/database/migrations/`: follow
+   [Running a migration](#running-a-migration). New code against an
+   un-migrated database breaks pages; old code ignores new tables.
 2. **`.env` next**: add any new required key to the server's `.env` by hand
    before the code that reads it goes live.
 3. **Files**: back up, upload, verify (below).
@@ -51,6 +50,30 @@ open %1% -rawsettings FSProtocol=5 PortNumber=21 Ftps=0 LocalDirectory=%2%
    server, so run `.\dev.ps1 composer install --no-dev --optimize-autoloader`,
    upload `portfolio-website/vendor/`, then restore your dev dependencies with
    `.\dev.ps1 composer install`.
+
+## Running a migration
+
+This is the way to run SQL migrations on production: cPanel phpMyAdmin in the
+browser. Claude can do it through Chrome once you are signed in to cPanel and
+give it the phpMyAdmin link. That link contains a session token, so never save
+it in the repo.
+
+1. Open phpMyAdmin and select the database ending in `_vuyanim`. The account
+   holds databases for other sites, so confirm the **Structure** tab lists
+   `worklog_records` and `blog_posts`. Note the row counts.
+2. **Export → Quick → SQL → Export.** Save the file as
+   `backups/<yyyy-mm-dd>/<database>-before-<number>.sql` (git-ignored). Check
+   that it has a `CREATE TABLE` for every table and that the last lines restore
+   `COLLATION_CONNECTION`; a cut-off export lacks them. If Chrome is set to ask
+   where to save, the file stays a `.tmp` in Downloads until that is answered.
+3. **Import → Choose File**, pick only the new migration file, leave the other
+   options alone, and check that the heading names the right database. Click
+   **Import**.
+4. Every statement must show a green tick. Open **Structure** again: the new
+   tables or columns are there and the old row counts have not dropped.
+
+Run only the new file. Never use the all-migrations runner on production: it
+also replays seeds. If a statement fails, stop and do not upload the code.
 
 ## Files: back up, upload, verify
 
