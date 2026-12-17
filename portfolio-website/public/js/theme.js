@@ -1,62 +1,19 @@
+// Keep the original page-specific colours and controls in sync with public-theme.js.
 document.addEventListener("DOMContentLoaded", () => {
-    // Light/Dark mode toggle - select by class since that's what's in the header.php
-    const themeToggle = document.querySelector('.light-mode');
+    const themeToggle = document.getElementById('theme-toggle');
+    if (!themeToggle) return;
 
-    if (!themeToggle) {
-        console.error("Theme toggle element not found");
-        return;
-    }
-
-    // Get theme from localStorage (consistent with all pages)
-    const savedTheme = localStorage.getItem('theme') || 'light';
-    let isDarkMode = savedTheme === 'dark';
-
-    // Apply saved theme on page load
-    if (isDarkMode) {
-        enableDarkMode();
-    } else {
-        enableLightMode();
-    }
-    
-    themeToggle.addEventListener('click', (e) => {
-        e.preventDefault();
-        
-        if (isDarkMode) {
-            enableLightMode();
-        } else {
-            enableDarkMode();
-        }
-        
-        isDarkMode = !isDarkMode;
-
-        // Save theme preference in localStorage (consistent with all pages)
-        const newTheme = isDarkMode ? 'dark' : 'light';
-        localStorage.setItem('theme', newTheme);
-        document.documentElement.setAttribute('data-theme', newTheme);
-    });
-    
-    function enableDarkMode() {
-        // Add dark-mode class to body
-        document.body.classList.add('dark-mode');
-        
-        // Update the toggle icon
-        themeToggle.textContent = "🌙";
-        
-        // Update navigation links color
+    function refreshTheme() {
+        const dark = document.documentElement.dataset.theme === 'dark';
+        themeToggle.textContent = dark ? "🌙" : "🌞";
+        document.querySelector('.dark-mode-btn')?.classList.toggle('active', dark);
+        document.querySelector('.light-mode-btn')?.classList.toggle('active', !dark);
         updateElementColors();
     }
-    
-    function enableLightMode() {
-        // Remove dark-mode class from body
-        document.body.classList.remove('dark-mode');
-        
-        // Update the toggle icon
-        themeToggle.textContent = "🌞";
-        
-        // Update navigation links color
-        updateElementColors();
-    }
-    
+
+    document.addEventListener('portfolio-theme', refreshTheme);
+    refreshTheme();
+
     function updateElementColors() {
         // Update the colors of various elements based on theme
         const isDark = document.body.classList.contains('dark-mode');
@@ -96,7 +53,4 @@ document.addEventListener("DOMContentLoaded", () => {
             tag.style.color = isDark ? "#ddd" : "#555";
         });
     }
-    
-    // Update colors on page load based on saved theme
-    updateElementColors();
 });

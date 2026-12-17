@@ -33,7 +33,7 @@ $csrfToken = Session::generateCsrfToken();
 
             <?php if (!empty($post['featured_image'])): ?>
                 <div class="article-featured-image">
-                    <img src="<?php echo $post['featured_image']; ?>" alt="<?php echo htmlspecialchars($post['title']); ?>">
+                    <img src="<?= htmlspecialchars(\App\Core\publicImageUrl($post['featured_image']), ENT_QUOTES, 'UTF-8') ?>" alt="<?php echo htmlspecialchars($post['title']); ?>">
                 </div>
             <?php endif; ?>
         </div>
@@ -120,7 +120,7 @@ $csrfToken = Session::generateCsrfToken();
                     <a href="<?php echo $baseUrl; ?>/blog/article/<?php echo $relatedPost['slug']; ?>" class="related-post-card">
                         <div class="post-image">
                             <?php if (!empty($relatedPost['featured_image'])): ?>
-                                <img src="<?php echo $relatedPost['featured_image']; ?>" alt="<?php echo htmlspecialchars($relatedPost['title']); ?>">
+                                <img src="<?= htmlspecialchars(\App\Core\publicImageUrl($relatedPost['featured_image']), ENT_QUOTES, 'UTF-8') ?>" alt="<?php echo htmlspecialchars($relatedPost['title']); ?>">
                             <?php else: ?>
                                 <img src="<?php echo $baseUrl; ?>/images/blog/default-post.jpg" alt="Default post image">
                             <?php endif; ?>

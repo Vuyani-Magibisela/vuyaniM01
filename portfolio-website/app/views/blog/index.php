@@ -16,7 +16,7 @@
                         <div class="featured-post-card">
                             <div class="post-image">
                                 <?php if(!empty($post['featured_image'])): ?>
-                                    <img src="<?php echo $post['featured_image']; ?>" alt="<?php echo $post['title']; ?>">
+                                    <img src="<?= htmlspecialchars(\App\Core\publicImageUrl($post['featured_image']), ENT_QUOTES, 'UTF-8') ?>" alt="<?php echo $post['title']; ?>">
                                 <?php else: ?>
                                     <img src="<?php echo $baseUrl; ?>/images/blog/default-post.jpg" alt="Default post image">
                                 <?php endif; ?>
@@ -49,7 +49,7 @@
                             <div class="post-card">
                                 <div class="post-image">
                                     <?php if(!empty($post['featured_image'])): ?>
-                                        <img src="<?php echo $post['featured_image']; ?>" alt="<?php echo $post['title']; ?>">
+                                        <img src="<?= htmlspecialchars(\App\Core\publicImageUrl($post['featured_image']), ENT_QUOTES, 'UTF-8') ?>" alt="<?php echo $post['title']; ?>">
                                     <?php else: ?>
                                         <img src="<?php echo $baseUrl; ?>/images/blog/default-post.jpg" alt="Default post image">
                                     <?php endif; ?>
