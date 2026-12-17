@@ -36,13 +36,14 @@ class Contact extends BaseModel {
         }
     }
     
-    public function getAllSubmissions($limit = 50, $offset = 0) {
+    public function getAllSubmissions($limit = 50, $offset = 0, $unreadOnly = false) {
         // Check if we're using dummy data
         if (!$this->isConnected()) {
             return []; // Return empty array if no database
         }
         
-        $query = "SELECT * FROM {$this->table} 
+        $where = $unreadOnly ? 'WHERE is_read = 0' : '';
+        $query = "SELECT * FROM {$this->table} {$where}
                   ORDER BY created_at DESC 
                   LIMIT :limit OFFSET :offset";
         

@@ -18,9 +18,11 @@ class AuthController extends BaseController {
     public function index() {
         require_once dirname(dirname(__DIR__)) . '/app/config/config.php';
 
+        $this->rememberDestination($_GET['return'] ?? null);
+
         // Check if already authenticated
         if (Session::isAuthenticated()) {
-            header('Location: ' . BASE_URL . '/admin');
+            header('Location: ' . $this->takeDestination());
             exit;
         }
 
@@ -39,6 +41,21 @@ class AuthController extends BaseController {
 
             $this->view('auth/login', $data);
         }
+    }
+
+    /**
+     * Keep where to go after login. Only the app consent page may ask for this,
+     * so the login form cannot be used to send people elsewhere.
+     */
+    private function rememberDestination($return) {
+        $allowed = is_string($return) && str_starts_with($return, BASE_URL . '/oauth/authorize?') && !preg_match('/[^\x21-\x7e]/', $return);
+        Session::set('login_return', $allowed ? $return : null);
+    }
+
+    private function takeDestination() {
+        $return = Session::get('login_return');
+        Session::remove('login_return');
+        return $return ?? BASE_URL . '/admin';
     }
 
     /**
@@ -124,9 +141,9 @@ class AuthController extends BaseController {
             $this->setRememberMeCookie($user->id);
         }
 
-        // Redirect to admin dashboard
+        // Redirect to the page that asked for the login, or the admin dashboard
         Session::setFlash('success', 'Welcome back, ' . $user->first_name . '!');
-        header('Location: ' . BASE_URL . '/admin');
+        header('Location: ' . $this->takeDestination());
         exit;
     }
 
@@ -232,8 +249,8 @@ class AuthController extends BaseController {
             // Regenerate remember token for security
             $this->setRememberMeCookie($user->id);
 
-            // Redirect to admin
-            header('Location: ' . BASE_URL . '/admin');
+            // Redirect to the page that asked for the login, or admin
+            header('Location: ' . $this->takeDestination());
             exit;
         } else {
             // Invalid token, clear cookie
