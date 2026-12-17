@@ -11,15 +11,16 @@ stops working.
 ## Connect Claude
 
 1. In Claude, open **Customize → Connectors → Add custom connector**.
-2. Enter `https://www.vuyanimagibisela.co.za/public/mcp`. Use this exact
-   address: without `www` the sign-in fails, because Claude requires the
-   address to match the one the site reports.
+2. Enter `https://vuyanimagibisela.co.za/public/mcp`. Use this exact
+   address, without `www`: Claude requires it to match the one the site reports,
+   which comes from `APP_URL`. Opening it in a browser shows "Sign in required",
+   which is normal.
 3. Sign in with the owner account and choose **Approve**.
 
 For Claude Code:
 
 ```powershell
-claude mcp add --transport http vuyani https://www.vuyanimagibisela.co.za/public/mcp
+claude mcp add --transport http vuyani https://vuyanimagibisela.co.za/public/mcp
 ```
 
 Then run `/mcp` inside Claude Code and sign in.
@@ -34,7 +35,7 @@ everything off, set `MCP_ENABLED=false` in the server's `.env`.
 | Key | Purpose |
 |---|---|
 | `MCP_ENABLED` | `true` turns on `/mcp`, `/oauth/*` and the discovery addresses. Anything else makes them answer 404. |
-| `APP_URL` | The public origin, with no path: `https://www.vuyanimagibisela.co.za`. Also used for links in emails. |
+| `APP_URL` | The public origin, with no path: `https://vuyanimagibisela.co.za`. Also used for links in emails. Changing it disconnects every app. |
 | `APP_BASE_URL` | `/public` in production, empty in Docker. |
 | `WORKLOG_OWNER_ID` | The one user who may connect. |
 
@@ -49,13 +50,13 @@ Follow [DEPLOY.md](DEPLOY.md). For the first release:
 5. Check from outside:
 
 ```bash
-curl -si -X POST https://www.vuyanimagibisela.co.za/public/mcp | grep -iE '^HTTP|^www-authenticate'
-curl -s https://www.vuyanimagibisela.co.za/.well-known/oauth-authorization-server/public
-curl -s https://www.vuyanimagibisela.co.za/.well-known/oauth-protected-resource/public/mcp
+curl -si -X POST https://vuyanimagibisela.co.za/public/mcp | grep -iE '^HTTP|^www-authenticate'
+curl -s https://vuyanimagibisela.co.za/.well-known/oauth-authorization-server/public
+curl -s https://vuyanimagibisela.co.za/.well-known/oauth-protected-resource/public/mcp
 ```
 
 The first must show `401` and a `WWW-Authenticate` header. The other two must
-return JSON whose addresses all start with `https://www.vuyanimagibisela.co.za/public`.
+return JSON whose addresses all start with `https://vuyanimagibisela.co.za/public`.
 
 ## How it works
 
@@ -78,7 +79,7 @@ return JSON whose addresses all start with `https://www.vuyanimagibisela.co.za/p
 | Everything answers 404 | `MCP_ENABLED` is not `true`, or `WORKLOG_OWNER_ID` is empty. |
 | Sign-in says the app is not recognised | Remove the connector in Claude and add it again. |
 | Connects, then fails straight away | The host may be dropping the `Authorization` header, or its firewall may be blocking Claude. |
-| Claude says the addresses do not match | `APP_URL` is wrong, or the connector was added without `www`. |
+| Claude says the addresses do not match | `APP_URL` is wrong, or the connector was added with `www`. |
 | Claude cannot see a recent task | It reads the live database. Tasks in a local Docker copy are separate. |
 
 To see which protocol version Claude uses:

@@ -97,6 +97,8 @@ only supported environment, and it matches production (PHP 8.3, MariaDB 10.6).
 
 ### Database Changes
 - Add a numbered file to `database/migrations/`, then `.\dev.ps1 migrate`
+- On production, run it in cPanel phpMyAdmin: back up, then import only the new
+  file. Follow "Running a migration" in `docs/DEPLOY.md`
 - Use prepared statements via `BaseModel` methods
 - Credentials come from `.env` — never edit them into `app/config/`
 
