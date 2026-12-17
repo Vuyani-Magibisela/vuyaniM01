@@ -21,16 +21,21 @@ class App {
             
             if (class_exists($controllerClass)) {
                 $controller = new $controllerClass();
-                if (method_exists($controller, $methodName)) {
+                if (!str_starts_with($methodName, '__') && is_callable([$controller, $methodName])) {
                     call_user_func_array([$controller, $methodName], $params);
                 } else {
-                    echo "Method '$methodName' not found in controller '$controllerName'.";
+                    self::notFound();
                 }
             } else {
-                echo "Controller class '$controllerClass' not found.";
+                self::notFound();
             }
         } else {
-            echo "Controller file not found: $controllerFile";
+            self::notFound();
         }
+    }
+
+    public static function notFound() {
+        http_response_code(404);
+        echo 'Page not found.';
     }
 }

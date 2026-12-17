@@ -41,8 +41,10 @@ class Project extends BaseModel
             }
 
             if ($search) {
-                $sql .= " AND (p.title LIKE :search OR p.description LIKE :search OR p.technologies LIKE :search)";
-                $params[':search'] = '%' . $search . '%';
+                $sql .= " AND (p.title LIKE :search_title OR p.description LIKE :search_description OR p.technologies LIKE :search_technologies)";
+                foreach ([':search_title', ':search_description', ':search_technologies'] as $placeholder) {
+                    $params[$placeholder] = '%' . $search . '%';
+                }
             }
 
             $sql .= " ORDER BY p.created_at DESC LIMIT :limit OFFSET :offset";
@@ -87,8 +89,10 @@ class Project extends BaseModel
             }
 
             if ($search) {
-                $sql .= " AND (title LIKE :search OR description LIKE :search OR technologies LIKE :search)";
-                $params[':search'] = '%' . $search . '%';
+                $sql .= " AND (title LIKE :search_title OR description LIKE :search_description OR technologies LIKE :search_technologies)";
+                foreach ([':search_title', ':search_description', ':search_technologies'] as $placeholder) {
+                    $params[$placeholder] = '%' . $search . '%';
+                }
             }
 
             $stmt = $this->db->prepare($sql);
