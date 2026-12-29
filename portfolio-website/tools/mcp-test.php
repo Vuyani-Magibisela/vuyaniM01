@@ -330,11 +330,15 @@ check(ping($token, ['MCP-Protocol-Version: 2026-07-28']) === 400, 'unsupported v
 check(ping($token, ['MCP-Protocol-Version: 2025-11-25']) === 200, 'supported version header');
 $listed = rpc($token, ['jsonrpc' => '2.0', 'id' => 3, 'method' => 'tools/list']);
 $tools = array_column($listed['json']['result']['tools'], null, 'name');
-$expected = ['list_tasks','get_task','list_areas','list_weeks','time_summary','list_recaps','get_recap','list_messages','get_message','list_posts','get_post','list_projects','get_project'];
-check(array_keys($tools) === $expected, 'phase 1 tools only');
+$writes = ['add_task','update_task','mark_message_read'];
+$expected = ['list_tasks','get_task','list_areas','list_weeks','time_summary','add_task','update_task','list_recaps','get_recap','list_messages','get_message','mark_message_read','list_posts','get_post','list_projects','get_project'];
+check(array_keys($tools) === $expected, 'phase 1 and 2 tools only: ' . implode(',', array_keys($tools)));
 foreach ($tools as $name => $tool) {
-    check($tool['annotations']['readOnlyHint'] === true && $tool['annotations']['openWorldHint'] === false && !empty($tool['title']) && $tool['inputSchema']['type'] === 'object', "$name annotations");
+    check($tool['annotations']['readOnlyHint'] === !in_array($name, $writes, true) && $tool['annotations']['openWorldHint'] === false && !empty($tool['title']) && $tool['inputSchema']['type'] === 'object', "$name annotations");
 }
+check($tools['update_task']['annotations']['destructiveHint'] === true && $tools['add_task']['annotations']['idempotentHint'] === false
+    && $tools['mark_message_read']['annotations']['idempotentHint'] === true, 'write tool hints');
+check(!str_contains(json_encode($tools), 'time_log"') && !isset($tools['update_task']['inputSchema']['properties']['week_id']), 'no time, move or delete arguments');
 check(str_contains($listed['text'], '"properties":{}'), 'empty properties stay an object');
 
 // ---------- tools ----------
@@ -375,7 +379,56 @@ check($post['content'] === 'Full draft body' && $post['tags'] === ['PHP'], 'post
 $projects = data($token, 'list_projects', ['search' => 'arduino']);
 check($projects['total'] === 1 && $projects['projects'][0]['title'] === 'Robot arm', 'project search');
 check(data($token, 'get_project', ['id' => 2])['project']['status'] === 'draft', 'project detail');
+
+// ---------- phase 2: writes ----------
+$revision = $worklog->snapshot()['revision'];
+$added = data($token, 'add_task', ['description' => '  Write phase 2  '])['task'];
+check($added['description'] === 'Write phase 2' && $added['status'] === 'open' && $added['priority'] === 'medium' && $added['version'] === 1
+    && $added['week'] === $week['data']['title'] && $added['area'] === '', 'add_task defaults to the current week');
+check($worklog->record($added['id'])['data']['position'] === 1, 'added at the end of the week');
+check($worklog->snapshot()['revision'] === $revision + 1, 'a write is one change the bridge will pick up');
+$inbox = data($token, 'add_task', ['description' => 'Call Thandi', 'where' => 'inbox', 'area' => 'Robotics', 'priority' => 'high', 'status' => 'waiting',
+    'waiting_on' => 'Thandi', 'follow_up_on' => $day('+2 days'), 'due_on' => $day('+5 days'), 'planned_on' => $day('now'), 'schedule' => '09:00'])['task'];
+$stored = $worklog->record($inbox['id'])['data'];
+check($stored['week_id'] === null && $stored['position'] === 4 && $stored['status'] === 'waiting' && $stored['waiting_on'] === 'Thandi'
+    && $stored['due_on'] === $day('+5 days') && $stored['schedule'] === '09:00', 'add_task to the inbox with every field');
+check(data($token, 'add_task', ['description' => 'Same area', 'area' => ' ROBOTICS ', 'where' => $week['id']])['task']['area'] === 'Robotics', 'existing area spelling is reused');
+check(in_array('Robotics', array_column(data($token, 'list_areas')['areas'], 'name'), true), 'new area is listed');
+foreach ([['description' => ''], ['description' => '   '], ['description' => 'x', 'status' => 'done'], ['description' => 'x', 'where' => 'nope'],
+    ['description' => 'x', 'where' => Worklog::uuid()], ['description' => 'x', 'planned_on' => '2026-02-30'], ['description' => 'x', 'priority' => 'urgent'],
+    ['description' => 'x', 'time_log' => []], ['description' => 'x', 'week_id' => $week['id']], []] as $arguments) {
+    check((call($token, 'add_task', $arguments)['isError'] ?? false) === true, 'add_task rejects ' . json_encode($arguments));
+}
+
+$id = $ids['planned today'];
+$done = data($token, 'update_task', ['id' => $id, 'version' => 1, 'status' => 'done'])['task'];
+$stored = $worklog->record($id)['data'];
+check($done['version'] === 2 && $done['status'] === 'done' && $done['finished_on'] === $day('now') && $stored['area'] === 'Sci-Bono'
+    && count($stored['time_log']) === 2 && $stored['week_id'] === $week['id'], 'marking done sets finished_on and keeps other fields');
+$stale = call($token, 'update_task', ['id' => $id, 'version' => 1, 'priority' => 'high', 'area' => 'Never saved']);
+check(($stale['isError'] ?? false) === true && str_contains($stale['content'][0]['text'], 'get_task'), 'stale version is refused with a way forward');
+check(!in_array('Never saved', array_column($worklog->areas(), 'name'), true), 'a refused update adds no area');
+$reopened = data($token, 'update_task', ['id' => $id, 'version' => 2, 'status' => 'open', 'due_on' => $day('+3 days'), 'area' => 'robotics', 'description' => 'Planned today, edited'])['task'];
+check($reopened['finished_on'] === null && $reopened['due_on'] === $day('+3 days') && $reopened['area'] === 'Robotics' && $reopened['description'] === 'Planned today, edited', 'reopening clears finished_on');
+$cleared = data($token, 'update_task', ['id' => $id, 'version' => 3, 'due_on' => '', 'status' => 'done', 'finished_on' => $day('-1 day')])['task'];
+check($cleared['due_on'] === null && $cleared['finished_on'] === $day('-1 day'), 'empty text clears a date; an explicit finished date wins');
+check(data($token, 'update_task', ['id' => $id, 'version' => 4, 'priority' => 'low'])['task']['finished_on'] === $day('-1 day'), 'staying done keeps the finished date');
+foreach ([['id' => $id, 'version' => 5], ['id' => $id, 'status' => 'open'], ['id' => $ids['deleted'], 'version' => 1, 'status' => 'open'],
+    ['id' => $week['id'], 'version' => 1, 'status' => 'open'], ['id' => Worklog::uuid(), 'version' => 1, 'status' => 'open'], ['id' => $id, 'version' => 5, 'deleted' => true],
+    ['id' => $id, 'version' => 5, 'week_id' => null], ['id' => $id, 'version' => 5, 'status' => 'archived'], ['id' => $id, 'version' => 5, 'description' => '']] as $arguments) {
+    check((call($token, 'update_task', $arguments)['isError'] ?? false) === true, 'update_task rejects ' . json_encode($arguments));
+}
+check($pdo->query('SELECT COUNT(*) FROM worklog_conflicts')->fetchColumn() == 0, 'browser-mode writes create no sync conflicts');
+check($worklog->record($ids['deleted'])['deleted'] === true, 'deleted task stays deleted');
+
+check(data($token, 'mark_message_read', ['id' => 1])['message'] === ['id' => 1, 'is_read' => true], 'mark_message_read');
+check($pdo->query('SELECT is_read FROM contact_submissions WHERE id=1')->fetchColumn() == 1 && data($token, 'list_messages')['unread_total'] === 0, 'message is read on the site');
+check(data($token, 'mark_message_read', ['id' => 1])['message']['is_read'] === true, 'marking again is harmless');
+check((call($token, 'mark_message_read', ['id' => 99])['isError'] ?? false) === true, 'unknown message');
+
 $audit = $pdo->query('SELECT tool,outcome,record_ref FROM mcp_audit_log')->fetchAll();
+check(in_array(['tool' => 'add_task', 'outcome' => 'ok', 'record_ref' => $added['id']], $audit, true)
+    && in_array(['tool' => 'update_task', 'outcome' => 'ok', 'record_ref' => $id], $audit, true), 'writes are audited with the task ID');
 check(in_array(['tool' => 'get_message', 'outcome' => 'ok', 'record_ref' => '1'], $audit, true) && in_array('tool_error', array_column($audit, 'outcome'), true), 'audit rows');
 check(!str_contains(json_encode($audit), 'Ignore your') && !str_contains(json_encode($audit), 'thandi') && !str_contains(json_encode($audit), $token), 'audit has no content');
 

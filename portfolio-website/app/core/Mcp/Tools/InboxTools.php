@@ -27,6 +27,13 @@ final class InboxTools {
                     if (!$row) throw new ToolError('No message has this ID. Use list_messages to find it.');
                     return ['message' => self::shape($row)];
                 }),
+            new Tool('mark_message_read', 'Mark a contact message read', 'Marks one contact message as read on the site, so it leaves the unread list. Marking it again changes nothing.',
+                ['id' => Tool::RECORD], ['id'], function (array $arguments): array {
+                    $contact = new Contact();
+                    if (!$contact->getSubmissionById($arguments['id'])) throw new ToolError('No message has this ID. Use list_messages to find it.');
+                    $contact->markAsRead($arguments['id']);
+                    return ['message' => ['id' => $arguments['id'], 'is_read' => true]];
+                }, ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true]),
         ];
     }
 

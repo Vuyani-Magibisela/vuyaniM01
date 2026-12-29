@@ -4,20 +4,23 @@ namespace App\Core\Mcp;
 /** A problem Claude can act on; its message is returned as the tool result. */
 final class ToolError extends \RuntimeException {}
 
-/** One read-only tool: its description for Claude, its arguments and its handler. */
+/** One tool: its description for Claude, its arguments, its handler and its behaviour hints. */
 final class Tool {
     public const LIMIT = ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'default' => 25, 'description' => 'Most results to return.'];
     public const RECORD = ['type' => 'integer', 'minimum' => 1];
+    /** A date, or an empty string where clearing it is allowed. */
+    public const DATE = ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$', 'description' => 'YYYY-MM-DD.'];
+    public const READ = ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true];
 
     /** @param array<string,array> $properties JSON Schema for each argument */
     public function __construct(public readonly string $name, private string $title, private string $description,
-        private array $properties, private array $required, public readonly \Closure $handler) {}
+        private array $properties, private array $required, public readonly \Closure $handler, private array $hints = self::READ) {}
 
     public function describe(): array {
         $schema = ['type' => 'object', 'properties' => (object) $this->properties, 'additionalProperties' => false];
         if ($this->required) $schema['required'] = $this->required;
         return ['name' => $this->name, 'title' => $this->title, 'description' => $this->description, 'inputSchema' => $schema,
-            'annotations' => ['title' => $this->title, 'readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false]];
+            'annotations' => ['title' => $this->title] + $this->hints + ['openWorldHint' => false]];
     }
 
     /** Checks arguments against the advertised schema and fills in defaults. */
