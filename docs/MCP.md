@@ -2,7 +2,9 @@
 
 Lets Claude on the web, desktop, phone and in Claude Code read the private side
 of the site: workLOG tasks and time, morning recaps, contact messages, blog
-posts and projects. It is read-only.
+posts and projects. It can also add and update tasks and mark messages read.
+It cannot delete anything, change logged time, move tasks between weeks, send
+email or edit posts and projects.
 
 Only the admin whose user ID is `WORKLOG_OWNER_ID` can connect. If that setting
 changes, or the account is disabled or loses its admin role, every connection
@@ -16,6 +18,9 @@ stops working.
    which comes from `APP_URL`. Opening it in a browser shows "Sign in required",
    which is normal.
 3. Sign in with the owner account and choose **Approve**.
+4. Open the connector's settings in **Customize → Connectors** and set
+   `add_task`, `update_task` and `mark_message_read` to **Needs approval**.
+   Claude then asks before each change.
 
 For Claude Code:
 
@@ -24,6 +29,18 @@ claude mcp add --transport http vuyani https://vuyanimagibisela.co.za/public/mcp
 ```
 
 Then run `/mcp` inside Claude Code and sign in.
+
+## What Claude can change
+
+| Tool | Effect |
+|---|---|
+| `add_task` | Adds a task at the end of the current week, the inbox or a chosen week. |
+| `update_task` | Changes only the fields given. Needs the task's current version, so it never overwrites a newer edit. Marking a task done sets the finished date; reopening clears it. |
+| `mark_message_read` | Marks a contact message read. |
+
+Task changes are saved the same way as edits on the website, so they reach
+Obsidian the next time the Windows bridge syncs, and they never create sync
+conflicts. Each change is recorded in `mcp_audit_log` with the task ID.
 
 ## Disconnect
 

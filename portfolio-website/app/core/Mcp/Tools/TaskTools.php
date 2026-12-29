@@ -31,7 +31,92 @@ final class TaskTools {
             new Tool('time_summary', 'Summarise logged time',
                 'Totals logged time per area and shows the ten tasks that took the most. Ranges: week (this week from Monday), 7d (last seven days), month (this month) or all. A timer that is still running is not counted.',
                 ['range' => ['type' => 'string', 'enum' => ['week', '7d', 'month', 'all'], 'default' => 'week']], [], $this->time(...)),
+            new Tool('add_task', 'Add a workLOG task',
+                'Adds a task at the end of the current week (the default), the inbox, or a week from list_weeks. The change reaches Obsidian the next time the Windows bridge syncs. '
+                . 'Area names are matched to existing areas ignoring case. Returns the new task with its version.',
+                ['description' => ['type' => 'string', 'maxLength' => 20000, 'description' => 'What needs to happen. Markdown is kept.'],
+                    'where' => ['type' => 'string', 'pattern' => '^(current_week|inbox|' . self::UUID . ')$', 'default' => 'current_week',
+                        'description' => 'current_week, inbox, or a week ID from list_weeks.']]
+                + self::fields(['area', 'priority', 'status', 'planned_on', 'due_on', 'waiting_on', 'follow_up_on', 'schedule'], false),
+                ['description'], $this->add(...), ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false]),
+            new Tool('update_task', 'Update a workLOG task',
+                'Changes only the fields given. Needs the version from get_task or list_tasks; if the task changed since, nothing is saved and you should read it again. '
+                . 'Setting status done also sets finished_on to today unless you give one; reopening clears it. An empty string clears a date. '
+                . 'Logged time, the week and deletion cannot be changed here.',
+                ['id' => ['type' => 'string', 'pattern' => '^' . self::UUID . '$', 'description' => 'Task ID.'],
+                    'version' => ['type' => 'integer', 'minimum' => 1, 'description' => 'The version you last read.']]
+                + self::fields(['description', 'status', 'priority', 'area', 'planned_on', 'due_on', 'waiting_on', 'follow_up_on', 'schedule', 'finished_on'], true),
+                ['id', 'version'], $this->update(...), ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => false]),
         ];
+    }
+
+    private const UUID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
+
+    /** Argument schemas for task fields. Updates may clear dates with an empty string. */
+    private static function fields(array $names, bool $update): array {
+        $date = Tool::DATE;
+        if ($update) $date = ['pattern' => '^(\\d{4}-\\d{2}-\\d{2})?$', 'description' => 'YYYY-MM-DD, or an empty string to clear it.'] + $date;
+        $all = ['description' => ['type' => 'string', 'maxLength' => 20000],
+            'status' => ['type' => 'string', 'enum' => $update ? ['open', 'waiting', 'done'] : ['open', 'waiting']],
+            'priority' => ['type' => 'string', 'enum' => ['high', 'medium', 'low']],
+            'area' => ['type' => 'string', 'maxLength' => 100, 'description' => 'An area from list_areas, or a new one.' . ($update ? ' An empty string removes it.' : '')],
+            'waiting_on' => ['type' => 'string', 'maxLength' => 500, 'description' => 'Who or what the task waits for.'],
+            'schedule' => ['type' => 'string', 'maxLength' => 500, 'description' => 'Free text, such as 09:00-10:00.'],
+            'planned_on' => ['description' => 'Day to work on it. YYYY-MM-DD.'] + $date, 'due_on' => ['description' => 'Deadline. YYYY-MM-DD.'] + $date,
+            'follow_up_on' => ['description' => 'Day to chase a waiting task. YYYY-MM-DD.'] + $date, 'finished_on' => $date];
+        if ($update) foreach (['planned_on', 'due_on', 'follow_up_on'] as $key) $all[$key]['description'] = $date['description'];
+        return array_intersect_key($all, array_flip($names));
+    }
+
+    /** The given fields, without absent ones; areas take their existing spelling. */
+    private static function given(Worklog $worklog, array $arguments, array $names): array {
+        $data = [];
+        foreach ($names as $name) if ($arguments[$name] !== null) $data[$name] = $arguments[$name];
+        if (isset($data['area']) && trim($data['area']) !== '') $data['area'] = $worklog->addArea($data['area']);
+        return $data;
+    }
+
+    private const CHANGED = 'This task changed since you read it. Nothing was saved: call get_task again and retry with its version.';
+
+    private function save(Worklog $worklog, string $id, int $version, array $data): array {
+        try {
+            $worklog->apply(['operation_id' => Worklog::uuid(), 'id' => $id, 'kind' => 'task', 'version' => $version, 'data' => $data]);
+        } catch (\RuntimeException $error) {
+            if ($error->getCode() === 409) throw new ToolError(self::CHANGED);
+            throw $error;
+        }
+        return $this->task(['id' => $id]);
+    }
+
+    private function add(array $arguments): array {
+        $worklog = new Worklog();
+        if ($arguments['where'] === 'current_week') $worklog->ensureCurrentWeek();
+        [$tasks, $weeks] = $this->records();
+        $week = match ($arguments['where']) {
+            'inbox' => null,
+            'current_week' => array_key_first(array_filter($weeks, fn($w) => $w['data']['starts_on'] <= self::now()->format('Y-m-d') && $w['data']['ends_on'] >= self::now()->format('Y-m-d'))),
+            default => $arguments['where'],
+        };
+        if ($week !== null && !isset($weeks[$week])) throw new ToolError('No week has this ID. Use list_weeks to find it.');
+        $positions = array_map(fn($t) => $t['data']['position'], array_filter($tasks, fn($t) => $t['data']['week_id'] === $week));
+        $data = self::given($worklog, $arguments, ['description', 'area', 'priority', 'status', 'planned_on', 'due_on', 'waiting_on', 'follow_up_on', 'schedule'])
+            + ['week_id' => $week, 'position' => $positions ? max($positions) + 1 : 0];
+        return $this->save($worklog, Worklog::uuid(), 0, $data);
+    }
+
+    private function update(array $arguments): array {
+        $worklog = new Worklog();
+        $current = $worklog->record($arguments['id']);
+        if (!$current || $current['kind'] !== 'task' || $current['deleted']) throw new ToolError('No task has this ID. Use list_tasks to find it.');
+        // Checked early so a refused update leaves no new area behind; apply() checks again in its transaction.
+        if ($current['version'] !== $arguments['version']) throw new ToolError(self::CHANGED);
+        $changes = self::given($worklog, $arguments, ['description', 'status', 'priority', 'area', 'planned_on', 'due_on', 'waiting_on', 'follow_up_on', 'schedule', 'finished_on']);
+        if (!$changes) throw new ToolError('Give at least one field to change.');
+        // Same rule as the website's status menu.
+        if (isset($changes['status']) && !array_key_exists('finished_on', $changes)) {
+            $changes['finished_on'] = $changes['status'] === 'done' ? ($current['data']['finished_on'] ?: self::now()->format('Y-m-d')) : null;
+        }
+        return $this->save($worklog, $arguments['id'], $arguments['version'], array_merge($current['data'], $changes));
     }
 
     private static function now(): \DateTimeImmutable {
