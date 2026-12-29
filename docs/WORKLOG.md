@@ -87,7 +87,7 @@ Stop-ScheduledTask -TaskName 'workLOG Obsidian Bridge'
 Start-ScheduledTask -TaskName 'workLOG Obsidian Bridge'
 ~~~
 
-A normal running task can report LastTaskResult 267009. An invalid token requires pairing again and rerunning the installer. Reinstallation preserves sync state; changing to a different website/database requires a separate state directory and a verified import.
+The log is in the folder chosen at install (`workLOG` by default; this laptop uses `workLOG-production`). The scheduled task's arguments name it. A normal running task can report LastTaskResult 267009. An invalid token requires pairing again and rerunning the installer. Reinstallation preserves sync state; changing to a different website/database requires a separate state directory and a verified import.
 
 Interrupted writes recover from write-journal.json. If recovery detects a newer external edit, stop the bridge, copy the vault and private state directory, and reconcile the affected file with its journal and backup before restarting. Do not delete state/journals as a shortcut. Backups currently have no automatic retention policy.
 
