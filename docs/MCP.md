@@ -2,9 +2,9 @@
 
 Lets Claude on the web, desktop, phone and in Claude Code read the private side
 of the site: workLOG tasks and time, morning recaps, contact messages, blog
-posts and projects. It can also add and update tasks and mark messages read.
-It cannot delete anything, change logged time, move tasks between weeks, send
-email or edit posts and projects.
+posts and projects. It can also add and update tasks, mark messages read, and
+save blog posts and projects as drafts. It cannot publish, delete anything,
+change logged time, move tasks between weeks, send email or change images.
 
 Only the admin whose user ID is `WORKLOG_OWNER_ID` can connect. If that setting
 changes, or the account is disabled or loses its admin role, every connection
@@ -19,7 +19,8 @@ stops working.
    which is normal.
 3. Sign in with the owner account and choose **Approve**.
 4. Open the connector's settings in **Customize → Connectors** and set
-   `add_task`, `update_task` and `mark_message_read` to **Needs approval**.
+   `add_task`, `update_task`, `mark_message_read`, `save_post_draft` and
+   `save_project` to **Needs approval**.
    Claude then asks before each change.
 
 For Claude Code:
@@ -37,10 +38,19 @@ Then run `/mcp` inside Claude Code and sign in.
 | `add_task` | Adds a task at the end of the current week, the inbox or a chosen week. |
 | `update_task` | Changes only the fields given. Needs the task's current version, so it never overwrites a newer edit. Marking a task done sets the finished date; reopening clears it. |
 | `mark_message_read` | Marks a contact message read. |
+| `save_post_draft` | Creates a draft post, or edits a draft. Published posts are refused. Nothing is published and no subscriber is emailed. |
+| `save_project` | Creates a draft project, or edits an existing project's text. **Editing a published project changes the live page.** Its title, status and images can't be changed. |
 
 Task changes are saved the same way as edits on the website, so they reach
 Obsidian the next time the Windows bridge syncs, and they never create sync
-conflicts. Each change is recorded in `mcp_audit_log` with the task ID.
+conflicts. Each change is recorded in `mcp_audit_log` with the record's ID.
+
+Post and project content is cleaned before it is saved
+(`app/core/Mcp/Html.php`), because the draft preview, the admin editor and
+project pages print it as written. Scripts, frames, forms, event attributes
+and `javascript:` links are removed. Posts may also be Markdown, but without
+HTML tags. Titles, excerpts, tags and other text fields may not contain `<` or
+`>`, because several pages print them unescaped.
 
 ## Disconnect
 

@@ -1,13 +1,22 @@
 <?php
 namespace App\Core\Mcp\Tools;
 
+use App\Core\Mcp\Html;
 use App\Core\Mcp\Tool;
 use App\Core\Mcp\ToolError;
 use App\Models\BlogPost;
+use App\Models\Category;
 use App\Models\OAuth;
+use App\Models\Project;
+use App\Models\Tag;
+use App\Models\Worklog;
 
 require_once dirname(__DIR__, 3) . '/models/BaseModel.php';
 require_once dirname(__DIR__, 3) . '/models/BlogPost.php';
+require_once dirname(__DIR__, 3) . '/models/Category.php';
+require_once dirname(__DIR__, 3) . '/models/Tag.php';
+require_once dirname(__DIR__, 3) . '/models/Project.php';
+require_once dirname(__DIR__, 3) . '/models/Worklog.php';
 
 final class BlogTools {
     /** @return Tool[] */
@@ -26,7 +35,80 @@ final class BlogTools {
                 $post = (array) $post;
                 return ['post' => self::shape($post) + ['content' => $post['content'], 'tags' => array_column($post['tags'], 'name'), 'featured_image' => $post['featured_image']]];
             }),
+            new Tool('list_categories_tags', 'List categories and tags', 'Lists blog categories, project categories and blog tags, for save_post_draft and save_project.', [], [],
+                fn() => ['blog_categories' => self::pairs((new Category())->getAllCategories()), 'project_categories' => self::pairs((new Project())->getCategories()),
+                    'tags' => array_values(array_map(fn($tag) => $tag['name'], (new Tag())->getAllTags() ?: []))]),
+            new Tool('save_post_draft', 'Save a blog post draft',
+                'Creates a draft blog post, or changes a draft given its id; published posts cannot be changed here. Nothing is published and no one is emailed. '
+                . 'A new post needs title, content and category_id (from list_categories_tags). When editing, fields you leave out stay as they are. '
+                . 'Content is HTML (p, h2, h3, ul, ol, li, a, strong, em, blockquote, pre, code, img); scripts, frames, forms and event attributes are removed. Content that does not start with a tag is kept as Markdown, which the blog renders safely. '
+                . 'Returns the post with a link to review it in the admin.',
+                ['id' => ['description' => 'A draft to change. Leave out to create a new post.'] + Tool::RECORD,
+                    'title' => ['type' => 'string', 'maxLength' => 200], 'content' => ['type' => 'string', 'maxLength' => 200000, 'description' => 'HTML, or Markdown.'],
+                    'excerpt' => ['type' => 'string', 'maxLength' => 1000, 'description' => 'Short summary for lists.'],
+                    'category_id' => ['description' => 'From list_categories_tags.'] + Tool::RECORD,
+                    'tags' => ['type' => 'string', 'maxLength' => 500, 'description' => 'Comma-separated tag names; new ones are created. Replaces the post\'s tags; an empty string removes them.']],
+                [], $this->saveDraft(...), ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false]),
         ];
+    }
+
+    /** @return array<int,array{id:int,name:string}> */
+    private static function pairs($rows): array {
+        return array_values(array_map(fn($row) => ['id' => (int) $row['id'], 'name' => $row['name']], $rows ?: []));
+    }
+
+    /** Text fields are printed as written on some pages, so they may not contain markup. */
+    public static function plain(array $fields, array $names): void {
+        foreach ($names as $name) {
+            if (isset($fields[$name]) && preg_match('/[<>]/', $fields[$name])) throw new ToolError("$name cannot contain < or >.");
+        }
+    }
+
+    /** Cleans HTML and refuses content that is empty once unsafe parts are gone. */
+    public static function content(string $html, bool $markdown = false): string {
+        $clean = Html::clean($html, $markdown);
+        if (trim(strip_tags($clean, '<img>')) === '') throw new ToolError('content is empty once scripts and other unsafe parts are removed.');
+        return $clean;
+    }
+
+    private function saveDraft(array $arguments): array {
+        $posts = new BlogPost();
+        $fields = array_filter(['title' => $arguments['title'], 'content' => $arguments['content'], 'excerpt' => $arguments['excerpt'], 'category_id' => $arguments['category_id']], fn($v) => $v !== null);
+        if (isset($fields['title'])) {
+            $fields['title'] = trim($fields['title']);
+            if ($fields['title'] === '') throw new ToolError('title cannot be empty.');
+        }
+        self::plain($fields + ['tags' => $arguments['tags']], ['title', 'excerpt', 'tags']);
+        if (isset($fields['content'])) $fields['content'] = self::content($fields['content'], true);
+        if (isset($fields['excerpt'])) $fields['excerpt'] = trim($fields['excerpt']);
+        if (isset($fields['category_id']) && !(new Category())->getCategoryById($fields['category_id'])) throw new ToolError('No blog category has this ID. Use list_categories_tags.');
+
+        if ($arguments['id'] === null) {
+            foreach (['title', 'content', 'category_id'] as $name) if (!isset($fields[$name])) throw new ToolError("A new post needs $name.");
+            $id = $posts->createPost($fields + ['author_id' => Worklog::ownerId(), 'status' => 'draft', 'is_featured' => 0, 'featured_image' => null, 'published_at' => null]);
+            if (!$id) throw new \RuntimeException('Post could not be created.');
+            $id = (int) $id;
+        } else {
+            $id = $arguments['id'];
+            $current = $posts->getPostById($id);
+            if (!$current) throw new ToolError('No post has this ID. Use list_posts to find it.');
+            if ($current->status !== 'draft') throw new ToolError('This post is published. Published posts can only be changed in the admin.');
+            if (!$fields && $arguments['tags'] === null) throw new ToolError('Give at least one field to change.');
+            $title = $fields['title'] ?? $current->title;
+            // The full row is written back, so every field starts from the saved post.
+            $saved = $posts->updatePost($id, ['title' => $title, 'slug' => $title === $current->title ? $current->slug : null,
+                'excerpt' => $fields['excerpt'] ?? $current->excerpt, 'content' => $fields['content'] ?? $current->content,
+                'featured_image' => $current->featured_image, 'category_id' => $fields['category_id'] ?? $current->category_id,
+                'status' => 'draft', 'is_featured' => $current->is_featured, 'published_at' => null]);
+            if (!$saved) throw new \RuntimeException('Post could not be saved.');
+        }
+        if ($arguments['tags'] !== null) {
+            $names = array_values(array_filter(array_map(fn($name) => mb_substr(trim($name), 0, 50), explode(',', $arguments['tags'])), 'strlen'));
+            $posts->attachTags($id, (new Tag())->findOrCreateTags($names));
+        }
+        $post = (array) $posts->getPostById($id);
+        return ['post' => self::shape($post) + ['tags' => array_column($post['tags'], 'name'),
+            'edit_url' => OAuth::issuer() . '/admin/editBlogPost/' . $id, 'preview_url' => OAuth::issuer() . '/blog/preview/' . $id]];
     }
 
     private static function shape(array $post): array {
