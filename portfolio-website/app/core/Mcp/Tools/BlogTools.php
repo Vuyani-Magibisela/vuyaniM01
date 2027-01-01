@@ -17,6 +17,7 @@ require_once dirname(__DIR__, 3) . '/models/Category.php';
 require_once dirname(__DIR__, 3) . '/models/Tag.php';
 require_once dirname(__DIR__, 3) . '/models/Project.php';
 require_once dirname(__DIR__, 3) . '/models/Worklog.php';
+require_once dirname(__DIR__, 2) . '/PostNotifier.php';
 
 final class BlogTools {
     /** @return Tool[] */
@@ -39,7 +40,7 @@ final class BlogTools {
                 fn() => ['blog_categories' => self::pairs((new Category())->getAllCategories()), 'project_categories' => self::pairs((new Project())->getCategories()),
                     'tags' => array_values(array_map(fn($tag) => $tag['name'], (new Tag())->getAllTags() ?: []))]),
             new Tool('save_post_draft', 'Save a blog post draft',
-                'Creates a draft blog post, or changes a draft given its id; published posts cannot be changed here. Nothing is published and no one is emailed. '
+                'Creates a draft blog post, or changes a draft given its id; published posts cannot be changed here. Nothing is published and no one is emailed (use publish_post). '
                 . 'A new post needs title, content and category_id (from list_categories_tags). When editing, fields you leave out stay as they are. '
                 . 'Content is HTML (p, h2, h3, ul, ol, li, a, strong, em, blockquote, pre, code, img); scripts, frames, forms and event attributes are removed. Content that does not start with a tag is kept as Markdown, which the blog renders safely. '
                 . 'Returns the post with a link to review it in the admin.',
@@ -49,7 +50,34 @@ final class BlogTools {
                     'category_id' => ['description' => 'From list_categories_tags.'] + Tool::RECORD,
                     'tags' => ['type' => 'string', 'maxLength' => 500, 'description' => 'Comma-separated tag names; new ones are created. Replaces the post\'s tags; an empty string removes them.']],
                 [], $this->saveDraft(...), ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false]),
+            new Tool('publish_post', 'Publish a blog post',
+                'Publishes a draft post on the public blog. This is public straight away. notify_subscribers must be given every time: true emails every verified subscriber now; '
+                . 'false publishes quietly and means subscribers are never emailed about this post, even after later edits in the admin. Emails cannot be unsent. '
+                . 'Posts that are already published are refused.',
+                ['id' => ['description' => 'A draft from list_posts.'] + Tool::RECORD,
+                    'notify_subscribers' => ['type' => 'boolean', 'description' => 'Email verified subscribers about this post. Ask the owner if they have not said.']],
+                ['id', 'notify_subscribers'], $this->publish(...), ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => false]),
         ];
+    }
+
+    private function publish(array $arguments): array {
+        $posts = new BlogPost();
+        $id = $arguments['id'];
+        $post = $posts->getPostById($id);
+        if (!$post) throw new ToolError('No post has this ID. Use list_posts to find it.');
+        if ($post->status !== 'draft') throw new ToolError('This post is already published.');
+        if (trim((string) $post->title) === '' || trim(strip_tags((string) $post->content, '<img>')) === '' || !$post->category_id) {
+            throw new ToolError('This draft needs a title, content and category before it can be published.');
+        }
+        if (!$posts->updateStatus($id, 'published')) throw new \RuntimeException('Post could not be published.');
+        // Marks the choice, so a later admin save does not email anyone.
+        if (!$arguments['notify_subscribers'] && !$posts->markAsNotified($id)) throw new \RuntimeException('Post was published, but the choice not to email subscribers could not be saved. Tell the owner before they edit it in the admin.');
+        $result = ['emailed' => false];
+        if ($arguments['notify_subscribers']) {
+            $counts = \App\Core\PostNotifier::notify($id);
+            $result = $counts === null ? ['emailed' => false, 'note' => 'Subscribers were not emailed: sending failed or was already done. Check logs/email-debug.log.'] : ['emailed' => true] + $counts;
+        }
+        return ['post' => self::shape((array) $posts->getPostById($id)), 'subscribers' => $result];
     }
 
     /** @return array<int,array{id:int,name:string}> */

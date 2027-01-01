@@ -41,7 +41,7 @@ $pdo = Database::connect();
 $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
 foreach (['worklog_conflicts','worklog_operations','worklog_changes','worklog_devices','worklog_records','worklog_workspaces',
     'mcp_audit_log','oauth_tokens','oauth_codes','oauth_clients','blog_post_tags','blog_posts','blog_categories','tags',
-    'project_images','projects','project_categories','contact_submissions','users'] as $table) {
+    'project_images','projects','project_categories','contact_submissions','subscribers','users'] as $table) {
     $pdo->exec("DROP TABLE IF EXISTS $table");
 }
 $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
@@ -63,7 +63,7 @@ $pdo->exec("CREATE TABLE projects (id INT PRIMARY KEY AUTO_INCREMENT, title VARC
     github_url VARCHAR(255), is_featured TINYINT DEFAULT 0, status ENUM('draft','published'), author_id INT, published_at DATETIME,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
 // 012 runs twice: it must be safe to repeat.
-foreach (['010_create_worklog_tables', '011_add_worklog_areas', '012_create_mcp_oauth_tables', '012_create_mcp_oauth_tables'] as $migration) {
+foreach (['005_create_subscribers_table', '010_create_worklog_tables', '011_add_worklog_areas', '012_create_mcp_oauth_tables', '012_create_mcp_oauth_tables'] as $migration) {
     $pdo->exec(file_get_contents("$root/database/migrations/$migration.sql"));
 }
 $password = password_hash('correct horse', PASSWORD_BCRYPT, ['cost' => 4]);
@@ -75,6 +75,9 @@ $pdo->exec("INSERT INTO tags (id,name,slug) VALUES (1,'PHP','php')");
 $pdo->exec("INSERT INTO blog_posts (id,title,slug,excerpt,content,category_id,author_id,status) VALUES
     (1,'Draft post','draft-post','Short','Full draft body',1," . OWNER . ",'draft'),(2,'Live post','live-post','Short','Live body',1," . OWNER . ",'published')");
 $pdo->exec("INSERT INTO blog_post_tags VALUES (1,1)");
+// Only the two verified subscribers may be emailed. Mail goes to the local Mailpit inbox.
+$pdo->exec("INSERT INTO subscribers (email,verification_token,status) VALUES ('one@example.test','tok1','verified'),('two@example.test','tok2','verified'),
+    ('pending@example.test','tok3','pending'),('gone@example.test','tok4','unsubscribed')");
 $pdo->exec("INSERT INTO project_categories VALUES (1,'Web','web')");
 $pdo->exec("INSERT INTO projects (id,title,slug,description,content,category_id,technologies,status) VALUES
     (1,'Robot arm','robot-arm','A maker build','Details',1,'Arduino','published'),(2,'LMS','lms','Clubhouse','Details',1,'PHP','draft')");
@@ -330,12 +333,13 @@ check(ping($token, ['MCP-Protocol-Version: 2026-07-28']) === 400, 'unsupported v
 check(ping($token, ['MCP-Protocol-Version: 2025-11-25']) === 200, 'supported version header');
 $listed = rpc($token, ['jsonrpc' => '2.0', 'id' => 3, 'method' => 'tools/list']);
 $tools = array_column($listed['json']['result']['tools'], null, 'name');
-$writes = ['add_task','update_task','mark_message_read','save_post_draft','save_project'];
+$writes = ['add_task','update_task','mark_message_read','save_post_draft','save_project','publish_post'];
 $expected = ['list_tasks','get_task','list_areas','list_weeks','time_summary','add_task','update_task','list_recaps','get_recap','list_messages','get_message','mark_message_read',
-    'list_posts','get_post','list_categories_tags','save_post_draft','list_projects','get_project','save_project'];
-check(array_keys($tools) === $expected, 'phase 1 to 3 tools only: ' . implode(',', array_keys($tools)));
+    'list_posts','get_post','list_categories_tags','save_post_draft','publish_post','list_projects','get_project','save_project'];
+check(array_keys($tools) === $expected, 'phase 1 to 4 tools only: ' . implode(',', array_keys($tools)));
+check($tools['publish_post']['annotations']['destructiveHint'] === true && $tools['publish_post']['inputSchema']['required'] === ['id', 'notify_subscribers'], 'publish_post needs an explicit email choice');
 check($tools['save_project']['annotations']['destructiveHint'] === true && $tools['save_post_draft']['annotations']['destructiveHint'] === false, 'draft tool hints');
-check(!str_contains(json_encode($tools), 'publish_post') && !isset($tools['save_post_draft']['inputSchema']['properties']['status'])
+check(!isset($tools['save_post_draft']['inputSchema']['properties']['status'])
     && !isset($tools['save_project']['inputSchema']['properties']['status']), 'no publishing or status arguments');
 foreach ($tools as $name => $tool) {
     check($tool['annotations']['readOnlyHint'] === !in_array($name, $writes, true) && $tool['annotations']['openWorldHint'] === false && !empty($tool['title']) && $tool['inputSchema']['type'] === 'object', "$name annotations");
@@ -485,7 +489,36 @@ foreach ([['id' => 1, 'title' => 'New name'], ['id' => 99, 'client' => 'x'], ['i
 }
 check($pdo->query('SELECT title,slug FROM projects WHERE id=1')->fetch() === ['title' => 'Robot arm', 'slug' => 'robot-arm'], 'a published project keeps its title and address');
 
+// ---------- phase 4: publishing ----------
+$mails = function (string $title): int {
+    $reply = json_decode((string) file_get_contents('http://mailpit:8025/api/v1/search?query=' . rawurlencode('subject:"New Post: ' . $title . '"')), true);
+    return (int) ($reply['messages_count'] ?? -1);
+};
+$stamp = 'T' . bin2hex(random_bytes(4)); // Keeps this run's mail apart from earlier runs in Mailpit.
+$quiet = data($token, 'save_post_draft', ['title' => "Quiet $stamp", 'content' => '<p>Quiet</p>', 'category_id' => 1])['post'];
+$loud = data($token, 'save_post_draft', ['title' => "Loud $stamp", 'content' => '<p>Loud</p>', 'category_id' => 1])['post'];
+foreach ([['id' => $quiet['id']], ['id' => $quiet['id'], 'notify_subscribers' => 'no'], ['id' => 99, 'notify_subscribers' => false], ['id' => 2, 'notify_subscribers' => true],
+    ['id' => $quiet['id'], 'notify_subscribers' => false, 'status' => 'draft']] as $arguments) {
+    check((call($token, 'publish_post', $arguments)['isError'] ?? false) === true, 'publish_post rejects ' . json_encode($arguments));
+}
+check($pdo->query('SELECT subscribers_notified FROM blog_posts WHERE id=2')->fetchColumn() == 0, 'refusing an already published post sends nothing');
+$published = data($token, 'publish_post', ['id' => $quiet['id'], 'notify_subscribers' => false]);
+$row = $pdo->query('SELECT status,published_at,subscribers_notified,slug FROM blog_posts WHERE id=' . (int) $quiet['id'])->fetch();
+check($row['status'] === 'published' && $row['published_at'] !== null && (int) $row['subscribers_notified'] === 1, 'published without email, and marked so a later admin save does not email');
+check($published['post']['url'] === ORIGIN . '/blog/article/' . $row['slug'] && $published['subscribers'] === ['emailed' => false], 'publish result');
+$sent = data($token, 'publish_post', ['id' => $loud['id'], 'notify_subscribers' => true]);
+check($sent['subscribers'] === ['emailed' => true, 'sent' => 2, 'failed' => 0] && $mails("Loud $stamp") === 2, 'only verified subscribers are emailed: ' . json_encode($sent['subscribers']));
+check($mails("Quiet $stamp") === 0, 'no email when told not to');
+check((call($token, 'publish_post', ['id' => $loud['id'], 'notify_subscribers' => true])['isError'] ?? false) === true && $mails("Loud $stamp") === 2, 'publishing twice emails no one again');
+check((call($token, 'save_post_draft', ['id' => (int) $loud['id'], 'excerpt' => 'x'])['isError'] ?? false) === true, 'a published post leaves the draft tool');
+
+// The admin uses the same notifier: it sends once, then never again.
+require_once $root . '/app/core/PostNotifier.php';
+$pdo->exec("INSERT INTO blog_posts (id,title,slug,excerpt,content,category_id,author_id,status) VALUES (50,'Admin $stamp','admin-$stamp','x','<p>x</p>',1," . OWNER . ",'published')");
+check(\App\Core\PostNotifier::notify(50) === ['sent' => 2, 'failed' => 0] && \App\Core\PostNotifier::notify(50) === null && $mails("Admin $stamp") === 2, 'shared notifier skips posts already notified');
+
 $audit = $pdo->query('SELECT tool,outcome,record_ref FROM mcp_audit_log')->fetchAll();
+check(in_array(['tool' => 'publish_post', 'outcome' => 'ok', 'record_ref' => (string) $loud['id']], $audit, true), 'publishing is audited');
 check(in_array(['tool' => 'save_post_draft', 'outcome' => 'ok', 'record_ref' => (string) $post['id']], $audit, true)
     && in_array(['tool' => 'save_project', 'outcome' => 'ok', 'record_ref' => (string) $project['id']], $audit, true), 'new drafts are audited with their ID');
 check(in_array(['tool' => 'add_task', 'outcome' => 'ok', 'record_ref' => $added['id']], $audit, true)
