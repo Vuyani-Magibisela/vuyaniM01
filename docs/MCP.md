@@ -3,8 +3,9 @@
 Lets Claude on the web, desktop, phone and in Claude Code read the private side
 of the site: workLOG tasks and time, morning recaps, contact messages, blog
 posts and projects. It can also add and update tasks, mark messages read, and
-save blog posts and projects as drafts. It cannot publish, delete anything,
-change logged time, move tasks between weeks, send email or change images.
+save blog posts and projects as drafts, and publish posts. It cannot delete
+anything, edit published posts, change logged time, move tasks between weeks or
+change images. It sends email only when publishing, and only if told to.
 
 Only the admin whose user ID is `WORKLOG_OWNER_ID` can connect. If that setting
 changes, or the account is disabled or loses its admin role, every connection
@@ -19,8 +20,8 @@ stops working.
    which is normal.
 3. Sign in with the owner account and choose **Approve**.
 4. Open the connector's settings in **Customize → Connectors** and set
-   `add_task`, `update_task`, `mark_message_read`, `save_post_draft` and
-   `save_project` to **Needs approval**.
+   `add_task`, `update_task`, `mark_message_read`, `save_post_draft`,
+   `save_project` and `publish_post` to **Needs approval**.
    Claude then asks before each change.
 
 For Claude Code:
@@ -39,6 +40,7 @@ Then run `/mcp` inside Claude Code and sign in.
 | `update_task` | Changes only the fields given. Needs the task's current version, so it never overwrites a newer edit. Marking a task done sets the finished date; reopening clears it. |
 | `mark_message_read` | Marks a contact message read. |
 | `save_post_draft` | Creates a draft post, or edits a draft. Published posts are refused. Nothing is published and no subscriber is emailed. |
+| `publish_post` | Publishes a draft. `notify_subscribers` is required every time: `true` emails verified subscribers now; `false` publishes quietly and records that, so a later admin save never emails them. Already published posts are refused. |
 | `save_project` | Creates a draft project, or edits an existing project's text. **Editing a published project changes the live page.** Its title, status and images can't be changed. |
 
 Task changes are saved the same way as edits on the website, so they reach
