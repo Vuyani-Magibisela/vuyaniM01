@@ -2464,6 +2464,64 @@ body.dark-mode .no-results {
   padding: 0;
 }
 
+/* Tables. BlogController wraps each one in .table-scroll, so a wide table
+   scrolls sideways inside the article instead of widening the page. */
+.article-content .table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 1.25rem 0 1.5rem;
+  border: 1px solid #e5e5e5;
+  border-radius: 8px;
+}
+
+.article-content table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.article-content th,
+.article-content td {
+  padding: 0.65rem 0.9rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid #e5e5e5;
+}
+
+.article-content tr:last-child td {
+  border-bottom: none;
+}
+
+/* Header row: a thead, or a first row made of th cells */
+.article-content thead th,
+.article-content table > tbody:first-child > tr:first-child > th,
+.article-content table > tr:first-child > th {
+  font-weight: 600;
+  color: #222;
+  background-color: #f6f6f6;
+  border-bottom: 2px solid #f5b642;
+  white-space: nowrap;
+}
+
+/* Phones: columns take the room their text needs (up to 16rem) and the
+   table scrolls inside .table-scroll, instead of squeezing every column. */
+@media (max-width: 576px) {
+  .article-content table {
+    width: max-content;
+    min-width: 100%;
+  }
+
+  .article-content th,
+  .article-content td {
+    min-width: 6rem;
+    max-width: 16rem;
+    padding: 0.55rem 0.7rem;
+    font-size: 0.9rem;
+  }
+}
+
 .article-tags {
   padding: 0 30px 20px;
   display: flex;
@@ -3604,6 +3662,20 @@ body.dark-mode .article-content pre {
 
 body.dark-mode .article-content pre code {
   color: #d4d4d4;
+}
+
+body.dark-mode .article-content .table-scroll,
+body.dark-mode .article-content th,
+body.dark-mode .article-content td {
+  border-color: #444;
+}
+
+body.dark-mode .article-content thead th,
+body.dark-mode .article-content table > tbody:first-child > tr:first-child > th,
+body.dark-mode .article-content table > tr:first-child > th {
+  color: #e5e5e5;
+  background-color: #2a2a2a;
+  border-bottom-color: #f5b642;
 }
 
 body.dark-mode .article-share,
