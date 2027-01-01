@@ -51,7 +51,7 @@ $pdo->exec("CREATE TABLE users (id INT PRIMARY KEY AUTO_INCREMENT, username VARC
 $pdo->exec("CREATE TABLE contact_submissions (id INT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(100), email VARCHAR(100), subject VARCHAR(200),
     message MEDIUMTEXT, ip_address VARCHAR(45), is_read TINYINT DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
 $pdo->exec("CREATE TABLE blog_categories (id INT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(100), slug VARCHAR(100))");
-$pdo->exec("CREATE TABLE tags (id INT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(50), slug VARCHAR(50))");
+$pdo->exec("CREATE TABLE tags (id INT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(50), slug VARCHAR(50), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
 $pdo->exec("CREATE TABLE blog_post_tags (post_id INT, tag_id INT)");
 $pdo->exec("CREATE TABLE blog_posts (id INT PRIMARY KEY AUTO_INCREMENT, title VARCHAR(255), slug VARCHAR(255), excerpt TEXT, content LONGTEXT,
     featured_image VARCHAR(255), category_id INT, author_id INT, status ENUM('draft','published'), is_featured TINYINT DEFAULT 0, views INT DEFAULT 0,
@@ -71,7 +71,7 @@ $user = $pdo->prepare('INSERT INTO users (id,username,email,password,first_name,
 $user->execute([OWNER, 'owner', 'owner@example.test', $password, 'Owner', 'admin']);
 $user->execute([OWNER + 1, 'other', 'other@example.test', $password, 'Other', 'admin']);
 $pdo->exec("INSERT INTO blog_categories (id,name,slug) VALUES (1,'Tech','tech')");
-$pdo->exec("INSERT INTO tags VALUES (1,'PHP','php')");
+$pdo->exec("INSERT INTO tags (id,name,slug) VALUES (1,'PHP','php')");
 $pdo->exec("INSERT INTO blog_posts (id,title,slug,excerpt,content,category_id,author_id,status) VALUES
     (1,'Draft post','draft-post','Short','Full draft body',1," . OWNER . ",'draft'),(2,'Live post','live-post','Short','Live body',1," . OWNER . ",'published')");
 $pdo->exec("INSERT INTO blog_post_tags VALUES (1,1)");
@@ -330,9 +330,13 @@ check(ping($token, ['MCP-Protocol-Version: 2026-07-28']) === 400, 'unsupported v
 check(ping($token, ['MCP-Protocol-Version: 2025-11-25']) === 200, 'supported version header');
 $listed = rpc($token, ['jsonrpc' => '2.0', 'id' => 3, 'method' => 'tools/list']);
 $tools = array_column($listed['json']['result']['tools'], null, 'name');
-$writes = ['add_task','update_task','mark_message_read'];
-$expected = ['list_tasks','get_task','list_areas','list_weeks','time_summary','add_task','update_task','list_recaps','get_recap','list_messages','get_message','mark_message_read','list_posts','get_post','list_projects','get_project'];
-check(array_keys($tools) === $expected, 'phase 1 and 2 tools only: ' . implode(',', array_keys($tools)));
+$writes = ['add_task','update_task','mark_message_read','save_post_draft','save_project'];
+$expected = ['list_tasks','get_task','list_areas','list_weeks','time_summary','add_task','update_task','list_recaps','get_recap','list_messages','get_message','mark_message_read',
+    'list_posts','get_post','list_categories_tags','save_post_draft','list_projects','get_project','save_project'];
+check(array_keys($tools) === $expected, 'phase 1 to 3 tools only: ' . implode(',', array_keys($tools)));
+check($tools['save_project']['annotations']['destructiveHint'] === true && $tools['save_post_draft']['annotations']['destructiveHint'] === false, 'draft tool hints');
+check(!str_contains(json_encode($tools), 'publish_post') && !isset($tools['save_post_draft']['inputSchema']['properties']['status'])
+    && !isset($tools['save_project']['inputSchema']['properties']['status']), 'no publishing or status arguments');
 foreach ($tools as $name => $tool) {
     check($tool['annotations']['readOnlyHint'] === !in_array($name, $writes, true) && $tool['annotations']['openWorldHint'] === false && !empty($tool['title']) && $tool['inputSchema']['type'] === 'object', "$name annotations");
 }
@@ -426,7 +430,64 @@ check($pdo->query('SELECT is_read FROM contact_submissions WHERE id=1')->fetchCo
 check(data($token, 'mark_message_read', ['id' => 1])['message']['is_read'] === true, 'marking again is harmless');
 check((call($token, 'mark_message_read', ['id' => 99])['isError'] ?? false) === true, 'unknown message');
 
+// ---------- phase 3: drafts ----------
+$lists = data($token, 'list_categories_tags');
+check($lists['blog_categories'] === [['id' => 1, 'name' => 'Tech']] && $lists['project_categories'] === [['id' => 1, 'name' => 'Web']] && $lists['tags'] === ['PHP'], 'categories and tags');
+$unsafe = '<p>Hello <strong>world</strong></p><script>alert(1)</script><p onclick="x()" style="color:red">Hi <a href="javascript:alert(1)">bad</a> '
+    . '<a href="JaVaScRiPt:alert(2)">bad</a> <a href="jav&#x09;ascript:alert(3)">bad</a> <a href="data:text/html,x">bad</a> <a href="https://example.com/a?b=1&amp;c=2" target="_blank">ok</a> '
+    . '<a href="/blog">local</a></p><iframe src="https://evil.test"></iframe><img src="https://example.com/i.png" onerror="alert(4)" alt="pic">'
+    . '<svg><g onload="alert(5)"></g></svg><form action="https://evil.test"><input name="p"></form><ul class="ql-indent-1"><li>One</li></ul><!-- note --><h2>Title</h2>';
+$post = data($token, 'save_post_draft', ['title' => 'From Claude', 'content' => $unsafe, 'excerpt' => 'Short', 'category_id' => 1, 'tags' => 'php, Robotics, '])['post'];
+$row = $pdo->query('SELECT * FROM blog_posts WHERE id=' . (int) $post['id'])->fetch();
+check($row['status'] === 'draft' && (int) $row['author_id'] === OWNER && $row['slug'] === 'from-claude' && $row['published_at'] === null && (int) $row['subscribers_notified'] === 0, 'new post is a draft by the owner');
+foreach (['<script', 'alert', 'onclick', 'style=', 'javascript', '<iframe', 'onerror', 'data:', '<svg', 'onload', '<form', '<input', '<!--'] as $bad) {
+    check(stripos($row['content'], $bad) === false, "post content drops $bad: {$row['content']}");
+}
+foreach (['<p>Hello <strong>world</strong></p>', 'href="https://example.com/a?b=1&amp;c=2"', 'rel="noopener noreferrer"', 'href="/blog"', 'src="https://example.com/i.png"',
+    'alt="pic"', '<ul class="ql-indent-1"><li>One</li></ul>', '<h2>Title</h2>'] as $good) {
+    check(str_contains($row['content'], $good), "post content keeps $good: {$row['content']}");
+}
+check($post['tags'] === ['PHP', 'Robotics'] && $post['status'] === 'draft' && isset($post['edit_url']), 'tags reuse existing names and new ones are added');
+$plain = data($token, 'save_post_draft', ['title' => 'Plain & simple', 'content' => "## Line one\n\n> Line **two** & three, 2 > 1", 'category_id' => 1])['post'];
+check($pdo->query('SELECT content FROM blog_posts WHERE id=' . (int) $plain['id'])->fetchColumn() === "## Line one\n\n> Line **two** & three, 2 > 1", 'a post in Markdown is kept as written');
+$plainProject = data($token, 'save_project', ['title' => 'Plain project', 'content' => "Line one\n\nLine <script>two</script>", 'category_id' => 1])['project'];
+check($pdo->query('SELECT content FROM projects WHERE id=' . (int) $plainProject['id'])->fetchColumn() === '<p>Line one</p><p>Line &lt;script&gt;two&lt;/script&gt;</p>', 'plain project text becomes escaped paragraphs');
+$before = $pdo->query('SELECT title,content,category_id,slug FROM blog_posts WHERE id=' . (int) $post['id'])->fetch();
+$edited = data($token, 'save_post_draft', ['id' => (int) $post['id'], 'excerpt' => 'Longer excerpt'])['post'];
+$after = $pdo->query('SELECT title,content,category_id,slug,excerpt FROM blog_posts WHERE id=' . (int) $post['id'])->fetch();
+check($after['excerpt'] === 'Longer excerpt' && array_diff_key($after, ['excerpt' => 1]) === $before && $edited['tags'] === ['PHP', 'Robotics'], 'an edit keeps every field it does not name');
+$renamed = data($token, 'save_post_draft', ['id' => (int) $post['id'], 'title' => 'Renamed draft', 'tags' => ''])['post'];
+check($renamed['title'] === 'Renamed draft' && $renamed['tags'] === [] && $pdo->query('SELECT slug FROM blog_posts WHERE id=' . (int) $post['id'])->fetchColumn() === 'renamed-draft', 'renaming a draft follows the title; empty tags clears them');
+$live = $pdo->query('SELECT * FROM blog_posts WHERE id=2')->fetch();
+foreach ([['id' => 2, 'excerpt' => 'Changed'], ['id' => 99, 'excerpt' => 'x'], ['title' => 'No category', 'content' => '<p>x</p>'], ['title' => 'x', 'content' => '<p>x</p>', 'category_id' => 99],
+    ['title' => '', 'content' => '<p>x</p>', 'category_id' => 1], ['title' => 'x', 'content' => '<script>alert(1)</script>', 'category_id' => 1], ['title' => 'x', 'content' => '<p>x</p>', 'category_id' => 1, 'status' => 'published'],
+    ['id' => (int) $post['id']], ['title' => str_repeat('t', 201), 'content' => '<p>x</p>', 'category_id' => 1],
+    ['title' => 'x', 'content' => "Text then <img src=x onerror=alert(1)>", 'category_id' => 1], ['title' => 'x', 'content' => "Text < /script>", 'category_id' => 1],
+    ['title' => '<img src=x onerror=alert(1)>', 'content' => '<p>x</p>', 'category_id' => 1], ['id' => (int) $post['id'], 'excerpt' => '<b>x</b>'], ['id' => (int) $post['id'], 'tags' => 'ok, <script>']] as $arguments) {
+    check((call($token, 'save_post_draft', $arguments)['isError'] ?? false) === true, 'save_post_draft rejects ' . substr(json_encode($arguments), 0, 120));
+}
+check($pdo->query('SELECT * FROM blog_posts WHERE id=2')->fetch() === $live, 'a published post is never changed');
+
+$project = data($token, 'save_project', ['title' => 'New build', 'content' => '<p>Built it</p><script>x</script>', 'category_id' => 1, 'description' => 'Summary',
+    'technologies' => 'PHP, Arduino', 'project_url' => 'https://example.com/build', 'completion_date' => '2026-12-01'])['project'];
+$row = $pdo->query('SELECT * FROM projects WHERE id=' . (int) $project['id'])->fetch();
+check($row['status'] === 'draft' && (int) $row['author_id'] === OWNER && $row['slug'] === 'new-build' && $row['content'] === '<p>Built it</p>' && $row['completion_date'] === '2026-12-01', 'new project is a sanitised draft');
+$published = $pdo->query('SELECT * FROM projects WHERE id=1')->fetch();
+data($token, 'save_project', ['id' => 1, 'technologies' => 'Arduino, C++']);
+$changed = $pdo->query('SELECT * FROM projects WHERE id=1')->fetch();
+check($changed['technologies'] === 'Arduino, C++' && array_diff_key($changed, ['technologies' => 1, 'updated_at' => 1]) === array_diff_key($published, ['technologies' => 1, 'updated_at' => 1]),
+    'updating a published project changes only the named field and keeps it published');
+check(data($token, 'save_project', ['id' => 2, 'title' => 'LMS renamed'])['project']['title'] === 'LMS renamed' && $pdo->query('SELECT slug FROM projects WHERE id=2')->fetchColumn() === 'lms-renamed', 'renaming a draft project');
+foreach ([['id' => 1, 'title' => 'New name'], ['id' => 99, 'client' => 'x'], ['id' => 1], ['title' => 'x', 'content' => '<p>x</p>', 'category_id' => 1, 'project_url' => 'javascript:alert(1)'],
+    ['title' => 'x', 'content' => '<p>x</p>', 'category_id' => 1, 'completion_date' => '2026-13-01'], ['title' => 'x', 'content' => '<p>x</p>'], ['id' => 1, 'featured_image' => 'x.png'],
+    ['id' => 1, 'technologies' => '<script>x</script>'], ['id' => 2, 'description' => 'a > b']] as $arguments) {
+    check((call($token, 'save_project', $arguments)['isError'] ?? false) === true, 'save_project rejects ' . json_encode($arguments));
+}
+check($pdo->query('SELECT title,slug FROM projects WHERE id=1')->fetch() === ['title' => 'Robot arm', 'slug' => 'robot-arm'], 'a published project keeps its title and address');
+
 $audit = $pdo->query('SELECT tool,outcome,record_ref FROM mcp_audit_log')->fetchAll();
+check(in_array(['tool' => 'save_post_draft', 'outcome' => 'ok', 'record_ref' => (string) $post['id']], $audit, true)
+    && in_array(['tool' => 'save_project', 'outcome' => 'ok', 'record_ref' => (string) $project['id']], $audit, true), 'new drafts are audited with their ID');
 check(in_array(['tool' => 'add_task', 'outcome' => 'ok', 'record_ref' => $added['id']], $audit, true)
     && in_array(['tool' => 'update_task', 'outcome' => 'ok', 'record_ref' => $id], $audit, true), 'writes are audited with the task ID');
 check(in_array(['tool' => 'get_message', 'outcome' => 'ok', 'record_ref' => '1'], $audit, true) && in_array('tool_error', array_column($audit, 'outcome'), true), 'audit rows');
