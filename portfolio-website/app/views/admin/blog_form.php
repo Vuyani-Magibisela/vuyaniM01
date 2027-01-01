@@ -185,6 +185,108 @@
             color: var(--text-color);
         }
 
+        /* Tables in the editor: one read-only block each (js/quill-table.js) */
+        .ql-editor quill-table {
+            display: block;
+            margin: 1rem 0;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            background: var(--card-bg);
+            cursor: default;
+            user-select: none;
+            white-space: normal;
+        }
+
+        .ql-editor quill-table .qt-bar {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.4rem 0.6rem;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        .ql-editor quill-table .qt-label { margin-right: auto; }
+
+        .ql-editor quill-table .qt-btn,
+        .qt-modal .qt-tools button {
+            padding: 0.3rem 0.65rem;
+            border: 1px solid var(--input-border);
+            border-radius: 6px;
+            background: var(--input-bg);
+            color: var(--text-color);
+            font-size: 0.8rem;
+            cursor: pointer;
+        }
+
+        .ql-editor quill-table .qt-btn:hover,
+        .qt-modal .qt-tools button:hover { border-color: var(--primary-color); color: var(--primary-color); }
+
+        .ql-editor quill-table .qt-danger:hover { border-color: #ef4444; color: #ef4444; }
+
+        .ql-editor quill-table .qt-scroll { overflow-x: auto; padding: 0.5rem; }
+
+        .ql-editor quill-table table,
+        .qt-modal .qt-grid {
+            border-collapse: collapse;
+            width: 100%;
+            font-size: 0.9rem;
+        }
+
+        .ql-editor quill-table th,
+        .ql-editor quill-table td,
+        .qt-modal .qt-grid th,
+        .qt-modal .qt-grid td {
+            padding: 0.45rem 0.65rem;
+            border: 1px solid var(--border-color);
+            text-align: left;
+            vertical-align: top;
+            color: var(--text-color);
+        }
+
+        .ql-editor quill-table th,
+        .qt-modal .qt-grid th { background: var(--bg-color); font-weight: 600; }
+
+        body.qt-open { overflow: hidden; }
+
+        .qt-modal {
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            background: rgba(0, 0, 0, 0.55);
+        }
+
+        .qt-modal[hidden] { display: none; }
+
+        .qt-dialog {
+            width: min(960px, 100%);
+            max-height: calc(100vh - 2rem);
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            padding: 1.25rem;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            background: var(--card-bg);
+            color: var(--text-color);
+        }
+
+        .qt-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+        .qt-head h2 { font-size: 1.25rem; margin: 0; }
+        .qt-check { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; cursor: pointer; }
+        .qt-tools { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+        .qt-sep { width: 1px; height: 1.4rem; background: var(--border-color); margin: 0 0.25rem; }
+        .qt-hint { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
+        .qt-grid-wrap { overflow: auto; flex: 1; min-height: 120px; }
+        .qt-modal .qt-grid td, .qt-modal .qt-grid th { min-width: 8rem; background-clip: padding-box; }
+        .qt-modal .qt-grid [contenteditable]:focus { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+        .qt-actions { display: flex; justify-content: flex-end; gap: 0.75rem; }
+
         .image-upload {
             border: 2px dashed var(--border-color);
             border-radius: 8px;
@@ -551,6 +653,7 @@
 
     <!-- Quill Editor -->
     <script src="https://cdn.quilljs.com/1.3.6/quill.js"></script>
+    <script src="<?php echo $baseUrl; ?>/js/quill-table.js"></script>
 
     <script>
         // Theme management
@@ -558,24 +661,30 @@
         const savedTheme = localStorage.getItem('theme') || 'light';
         html.setAttribute('data-theme', savedTheme);
 
-        // Initialize Quill Editor
+        // Initialize Quill Editor. Tables are kept as whole blocks (see js/quill-table.js).
         const quill = new Quill('#editor', {
             theme: 'snow',
             modules: {
-                toolbar: [
-                    [{ 'header': [1, 2, 3, 4, 5, 6, false] }],
-                    ['bold', 'italic', 'underline', 'strike', 'code'],
-                    [{ 'list': 'ordered'}, { 'list': 'bullet' }],
-                    [{ 'indent': '-1'}, { 'indent': '+1' }],
-                    ['blockquote', 'code-block'],
-                    [{ 'color': [] }, { 'background': [] }],
-                    [{ 'align': [] }],
-                    ['link', 'image'],
-                    ['clean']
-                ]
+                toolbar: {
+                    container: [
+                        [{ 'header': [1, 2, 3, 4, 5, 6, false] }],
+                        ['bold', 'italic', 'underline', 'strike', 'code'],
+                        [{ 'list': 'ordered'}, { 'list': 'bullet' }],
+                        [{ 'indent': '-1'}, { 'indent': '+1' }],
+                        ['blockquote', 'code-block'],
+                        [{ 'color': [] }, { 'background': [] }],
+                        [{ 'align': [] }],
+                        ['link', 'image'],
+                        ['table'],
+                        ['clean']
+                    ],
+                    handlers: { table: () => QuillTable.insert(quill) }
+                },
+                clipboard: { matchers: QuillTable.matchers }
             },
             placeholder: 'Write your blog post content here...'
         });
+        QuillTable.attach(quill);
 
         // Character counters
         const titleInput = document.getElementById('title');
@@ -720,7 +829,7 @@
         // Form submission
         document.getElementById('blogPostForm').addEventListener('submit', (e) => {
             // Get content from Quill and set to hidden input
-            const content = quill.root.innerHTML;
+            const content = QuillTable.serialize(quill);
             document.getElementById('content_input').value = content;
 
             // Basic validation

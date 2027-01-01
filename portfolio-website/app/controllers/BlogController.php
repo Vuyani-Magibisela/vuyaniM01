@@ -304,6 +304,36 @@ class BlogController extends BaseController {
      * Detect if content is markdown (not HTML) and parse accordingly
      */
     private function parseContent($content) {
+        return $this->wrapTables($this->parseContentBody($content));
+    }
+
+    /**
+     * Puts each top-level table in a scroll box so a wide table scrolls sideways on
+     * phones without widening the page. Stored content is not changed, and content
+     * without tables is returned exactly as it was.
+     */
+    private function wrapTables($html) {
+        if (stripos($html, '<table') === false) {
+            return $html;
+        }
+        $out = '';
+        $depth = 0;
+        foreach (preg_split('~(<table\b[^>]*>|</table\s*>)~i', $html, -1, PREG_SPLIT_DELIM_CAPTURE) as $part) {
+            if (preg_match('~^<table\b~i', $part)) {
+                if ($depth++ === 0) $out .= '<div class="table-scroll">';
+                $out .= $part;
+            } elseif (preg_match('~^</table~i', $part) && $depth > 0) {
+                $out .= $part;
+                if (--$depth === 0) $out .= '</div>';
+            } else {
+                $out .= $part;
+            }
+        }
+        if ($depth > 0) $out .= '</div>'; // unclosed table: still close the wrapper
+        return $out;
+    }
+
+    private function parseContentBody($content) {
         $trimmed = trim($content);
 
         // If empty, return as-is
